@@ -1,4 +1,5 @@
 import { authClient } from "@/lib/auth-client";
+import { ApiError } from "@/lib/api";
 
 const API_URL = (
   process.env.NEXT_PUBLIC_API_URL || "http://localhost:5006"
@@ -37,3 +38,17 @@ export const signOutEverywhere = async (): Promise<void> => {
   await clearExpressAuthCookie();
   await authClient.signOut();
 };
+
+export async function withAuthRetry<T>(request: () => Promise<T>): Promise<T> {
+  try {
+    return await request();
+  } catch (err) {
+    if (err instanceof ApiError && err.status === 401) {
+      const synced = await syncExpressAuthCookie();
+      if (synced) {
+        return await request();
+      }
+    }
+    throw err;
+  }
+}

@@ -13,7 +13,17 @@ if (!mongoUri) {
   throw new Error("Missing MONGODB_URI environment variable.");
 }
 
-const client = new MongoClient(mongoUri);
+const globalForMongo = globalThis as typeof globalThis & {
+  __sportnestMongoClient?: MongoClient;
+};
+
+const client =
+  globalForMongo.__sportnestMongoClient ?? new MongoClient(mongoUri);
+
+if (process.env.NODE_ENV !== "production") {
+  globalForMongo.__sportnestMongoClient = client;
+}
+
 const db = client.db("sportnest");
 
 export const auth = betterAuth({
@@ -33,7 +43,6 @@ export const auth = betterAuth({
     cookieCache: {
       enabled: true,
       strategy: "jwt",
-      // max 7 days
       maxAge: 7 * 24 * 60 * 60,
     },
   },

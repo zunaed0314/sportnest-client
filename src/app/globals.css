@@ -1,7 +1,112 @@
 @import "tailwindcss";
+
 @plugin "daisyui" {
   themes:
     light --default,
-    dark --prefersdark;
+    dark;
 }
+
 @custom-variant dark (&:where([data-theme=dark], [data-theme=dark] *));
+
+/* Register custom theme utilities (bg-hero, text-hero-content1, bg-selected, etc.) */
+@theme inline {
+  --color-hero: var(--hero-bg);
+  --color-hero-content1: var(--hero-content1);
+  --color-hero-content2: var(--hero-content2);
+  --color-button-special: var(--button-special);
+  --color-button-special-content: var(--button-special-content);
+  --color-selected: var(--selected);
+  --color-selected-content: var(--selected-content);
+  --color-border-custom: var(--border-custom);
+}
+
+/* SportNest Daylight Turf (Light Theme) */
+@plugin "daisyui/theme" {
+  name: "light";
+  default: true;
+  color-scheme: light;
+
+  --color-base-100: #f8fafc; /* main page surface */
+  --color-base-200: #eef2f6; /* secondary sections & footer */
+  --color-base-300: #dce4ee; /* borders, subtle cards, inputs */
+  --color-base-content: #0f172a; /* crisp dark slate text */
+
+  /* Custom light colors */
+  --hero-bg: #dff5ea; /* navbar & hero: fresh stadium mint */
+  --hero-content1: #134e4a; /* deep turf teal text */
+  --hero-content2: #062c2b; /* high-contrast hero heading */
+  --button-special: #ea580c; /* match-day orange CTA */
+  --button-special-content: #ffffff;
+  --selected: #0f766e; /* active nav link */
+  --selected-content: #ffffff;
+  --border-custom: #99d5bd;
+
+  --color-primary: #15803d; /* turf emerald */
+  --color-primary-content: #ffffff;
+
+  --color-secondary: #0369a1; /* stadium sky */
+  --color-secondary-content: #ffffff;
+
+  --color-accent: #ea580c; /* energetic orange */
+  --color-accent-content: #ffffff;
+
+  --color-neutral: #1e293b;
+  --color-neutral-content: #f8fafc;
+
+  --color-info: #0284c7;
+  --color-info-content: #ffffff;
+
+  --color-success: #16a34a;
+  --color-success-content: #ffffff;
+
+  --color-warning: #d97706;
+  --color-warning-content: #ffffff;
+
+  --color-error: #dc2626;
+  --color-error-content: #ffffff;
+}
+
+/* SportNest Floodlight Night (Dark Theme) */
+@plugin "daisyui/theme" {
+  name: "dark";
+  color-scheme: dark;
+
+  --color-base-100: #09111a; /* deep stadium night */
+  --color-base-200: #0f1d2c; /* elevated surfaces & footer */
+  --color-base-300: #182b40; /* borders & dark cards */
+  --color-base-content: #f1f5f9; /* bright readable slate text */
+
+  /* Custom dark colors */
+  --hero-bg: #0c2a2a; /* floodlit night pitch */
+  --hero-content1: #bbf7d0; /* soft turf mint text */
+  --hero-content2: #ffffff; /* crisp white hero heading */
+  --button-special: #fb923c; /* warm floodlight orange CTA */
+  --button-special-content: #2b0f03;
+  --selected: #22c55e; /* active nav link */
+  --selected-content: #052e16;
+  --border-custom: #1f5c52;
+
+  --color-primary: #22c55e; /* floodlight turf green */
+  --color-primary-content: #052e16;
+
+  --color-secondary: #38bdf8; /* night sky blue */
+  --color-secondary-content: #082f49;
+
+  --color-accent: #fb923c; /* floodlight amber-orange */
+  --color-accent-content: #2b0f03;
+
+  --color-neutral: #1e334a;
+  --color-neutral-content: #e2e8f0;
+
+  --color-info: #38bdf8;
+  --color-info-content: #082f49;
+
+  --color-success: #4ade80;
+  --color-success-content: #052e16;
+
+  --color-warning: #fbbf24;
+  --color-warning-content: #422006;
+
+  --color-error: #fb7185;
+  --color-error-content: #4c0519;
+}

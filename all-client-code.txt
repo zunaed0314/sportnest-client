@@ -1,0 +1,6017 @@
+﻿===== D:\PH\Full Stack\SportNest\sportnest-client\src\app\(auth)\login\page.tsx =====
+"use client";
+
+import { useState } from "react";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { useForm } from "react-hook-form";
+import { zodResolver } from "@hookform/resolvers/zod";
+import { z } from "zod";
+import toast from "react-hot-toast";
+import { FcGoogle } from "react-icons/fc";
+import { Envelope, Lock } from "@gravity-ui/icons";
+import { signIn } from "@/lib/auth-client";
+import { syncExpressAuthCookie } from "@/lib/express-auth-sync";
+
+const loginSchema = z.object({
+  email: z.string().trim().email("Enter a valid email address."),
+  password: z.string().min(8, "Password must be at least 8 characters."),
+});
+
+type LoginFormValues = z.infer<typeof loginSchema>;
+
+export default function LoginPage() {
+  const router = useRouter();
+  const [isGoogleLoading, setIsGoogleLoading] = useState(false);
+
+  const {
+    register,
+    handleSubmit,
+    formState: { errors, isSubmitting },
+  } = useForm<LoginFormValues>({
+    resolver: zodResolver(loginSchema),
+  });
+
+  const onSubmit = async (values: LoginFormValues) => {
+    const { error } = await signIn.email({
+      email: values.email,
+      password: values.password,
+    });
+
+    if (error) {
+      toast.error(error.message || "Invalid email or password.");
+      return;
+    }
+
+    const synced = await syncExpressAuthCookie();
+    if (!synced) {
+      toast.error("Signed in, but could not sync API session. Try refreshing.");
+    } else {
+      toast.success("Welcome back!");
+    }
+
+    router.push("/");
+    router.refresh();
+  };
+
+  const handleGoogleSignIn = async () => {
+    setIsGoogleLoading(true);
+    const { error } = await signIn.social({
+      provider: "google",
+      callbackURL: "/",
+    });
+
+    if (error) {
+      setIsGoogleLoading(false);
+      toast.error(error.message || "Google sign-in failed.");
+    }
+  };
+
+  return (
+    <main className="flex min-h-screen items-center justify-center px-4 py-12">
+      <div className="card w-full max-w-md border border-base-300 bg-base-100 shadow-xl">
+        <div className="card-body gap-4">
+          <div className="text-center">
+            <h1 className="text-2xl font-bold">Sign in to SportNest</h1>
+            <p className="mt-1 text-sm text-base-content/70">
+              Book turfs, courts, and arenas in seconds
+            </p>
+          </div>
+
+          <button
+            type="button"
+            onClick={handleGoogleSignIn}
+            disabled={isGoogleLoading || isSubmitting}
+            className="btn btn-outline w-full gap-2"
+          >
+            {isGoogleLoading ? (
+              <span className="loading loading-spinner loading-sm" />
+            ) : (
+              <FcGoogle className="h-5 w-5" />
+            )}
+            Continue with Google
+          </button>
+
+          <div className="divider my-0 text-xs text-base-content/50">
+            OR SIGN IN WITH EMAIL
+          </div>
+
+          <form onSubmit={handleSubmit(onSubmit)} className="space-y-4">
+            <fieldset className="fieldset">
+              <legend className="fieldset-legend">Email</legend>
+              <label className="input w-full">
+                <Envelope className="h-4 w-4 opacity-60" />
+                <input
+                  type="email"
+                  placeholder="you@example.com"
+                  autoComplete="email"
+                  {...register("email")}
+                />
+              </label>
+              {errors.email && (
+                <p className="mt-1 text-xs text-error">
+                  {errors.email.message}
+                </p>
+              )}
+            </fieldset>
+
+            <fieldset className="fieldset">
+              <legend className="fieldset-legend">Password</legend>
+              <label className="input w-full">
+                <Lock className="h-4 w-4 opacity-60" />
+                <input
+                  type="password"
+                  placeholder="â€¢â€¢â€¢â€¢â€¢â€¢â€¢â€¢"
+                  autoComplete="current-password"
+                  {...register("password")}
+                />
+              </label>
+              {errors.password && (
+                <p className="mt-1 text-xs text-error">
+                  {errors.password.message}
+                </p>
+              )}
+            </fieldset>
+
+            <button
+              type="submit"
+              disabled={isSubmitting || isGoogleLoading}
+              className="btn btn-primary w-full"
+            >
+              {isSubmitting ? (
+                <span className="loading loading-spinner loading-sm" />
+              ) : (
+                "Sign In"
+              )}
+            </button>
+          </form>
+
+          <p className="text-center text-sm text-base-content/70">
+            Don&apos;t have an account?{" "}
+            <Link href="/register" className="link link-primary font-medium">
+              Create one
+            </Link>
+          </p>
+        </div>
+      </div>
+    </main>
+  );
+}
+
+===== D:\PH\Full Stack\SportNest\sportnest-client\src\app\(auth)\register\page.tsx =====
+"use client";
+
+import { useState } from "react";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { useForm } from "react-hook-form";
+import { zodResolver } from "@hookform/resolvers/zod";
+import { z } from "zod";
+import toast from "react-hot-toast";
+import { FcGoogle } from "react-icons/fc";
+import { Envelope, Lock, Person } from "@gravity-ui/icons";
+import { signIn, signUp } from "@/lib/auth-client";
+import { syncExpressAuthCookie } from "@/lib/express-auth-sync";
+
+const registerSchema = z
+  .object({
+    name: z
+      .string()
+      .trim()
+      .min(2, "Name must be at least 2 characters.")
+      .max(60, "Name is too long."),
+    email: z.string().trim().email("Enter a valid email address."),
+    password: z.string().min(8, "Password must be at least 8 characters."),
+    confirmPassword: z.string(),
+  })
+  .refine((data) => data.password === data.confirmPassword, {
+    message: "Passwords do not match.",
+    path: ["confirmPassword"],
+  });
+
+type RegisterFormValues = z.infer<typeof registerSchema>;
+
+export default function RegisterPage() {
+  const router = useRouter();
+  const [isGoogleLoading, setIsGoogleLoading] = useState(false);
+
+  const {
+    register,
+    handleSubmit,
+    formState: { errors, isSubmitting },
+  } = useForm<RegisterFormValues>({
+    resolver: zodResolver(registerSchema),
+  });
+
+  const onSubmit = async (values: RegisterFormValues) => {
+    const { error } = await signUp.email({
+      name: values.name,
+      email: values.email,
+      password: values.password,
+    });
+
+    if (error) {
+      toast.error(error.message || "Could not create account.");
+      return;
+    }
+
+    const synced = await syncExpressAuthCookie();
+    if (!synced) {
+      toast.error(
+        "Account created, but API session sync failed. Try refreshing.",
+      );
+    } else {
+      toast.success("Account created! Welcome to SportNest.");
+    }
+
+    router.push("/");
+    router.refresh();
+  };
+
+  const handleGoogleSignIn = async () => {
+    setIsGoogleLoading(true);
+    const { error } = await signIn.social({
+      provider: "google",
+      callbackURL: "/",
+    });
+
+    if (error) {
+      setIsGoogleLoading(false);
+      toast.error(error.message || "Google sign-in failed.");
+    }
+  };
+
+  return (
+    <main className="flex min-h-screen items-center justify-center px-4 py-12">
+      <div className="card w-full max-w-md border border-base-300 bg-base-100 shadow-xl">
+        <div className="card-body gap-4">
+          <div className="text-center">
+            <h1 className="text-2xl font-bold">Create your account</h1>
+            <p className="mt-1 text-sm text-base-content/70">
+              Join SportNest to book or list sports facilities
+            </p>
+          </div>
+
+          <button
+            type="button"
+            onClick={handleGoogleSignIn}
+            disabled={isGoogleLoading || isSubmitting}
+            className="btn btn-outline w-full gap-2"
+          >
+            {isGoogleLoading ? (
+              <span className="loading loading-spinner loading-sm" />
+            ) : (
+              <FcGoogle className="h-5 w-5" />
+            )}
+            Continue with Google
+          </button>
+
+          <div className="divider my-0 text-xs text-base-content/50">
+            OR REGISTER WITH EMAIL
+          </div>
+
+          <form onSubmit={handleSubmit(onSubmit)} className="space-y-3">
+            <fieldset className="fieldset">
+              <legend className="fieldset-legend">Full Name</legend>
+              <label className="input w-full">
+                <Person className="h-4 w-4 opacity-60" />
+                <input
+                  type="text"
+                  placeholder="Alex Rahman"
+                  autoComplete="name"
+                  {...register("name")}
+                />
+              </label>
+              {errors.name && (
+                <p className="mt-1 text-xs text-error">{errors.name.message}</p>
+              )}
+            </fieldset>
+
+            <fieldset className="fieldset">
+              <legend className="fieldset-legend">Email</legend>
+              <label className="input w-full">
+                <Envelope className="h-4 w-4 opacity-60" />
+                <input
+                  type="email"
+                  placeholder="you@example.com"
+                  autoComplete="email"
+                  {...register("email")}
+                />
+              </label>
+              {errors.email && (
+                <p className="mt-1 text-xs text-error">
+                  {errors.email.message}
+                </p>
+              )}
+            </fieldset>
+
+            <fieldset className="fieldset">
+              <legend className="fieldset-legend">Password</legend>
+              <label className="input w-full">
+                <Lock className="h-4 w-4 opacity-60" />
+                <input
+                  type="password"
+                  placeholder="At least 8 characters"
+                  autoComplete="new-password"
+                  {...register("password")}
+                />
+              </label>
+              {errors.password && (
+                <p className="mt-1 text-xs text-error">
+                  {errors.password.message}
+                </p>
+              )}
+            </fieldset>
+
+            <fieldset className="fieldset">
+              <legend className="fieldset-legend">Confirm Password</legend>
+              <label className="input w-full">
+                <Lock className="h-4 w-4 opacity-60" />
+                <input
+                  type="password"
+                  placeholder="Repeat your password"
+                  autoComplete="new-password"
+                  {...register("confirmPassword")}
+                />
+              </label>
+              {errors.confirmPassword && (
+                <p className="mt-1 text-xs text-error">
+                  {errors.confirmPassword.message}
+                </p>
+              )}
+            </fieldset>
+
+            <button
+              type="submit"
+              disabled={isSubmitting || isGoogleLoading}
+              className="btn btn-primary mt-2 w-full"
+            >
+              {isSubmitting ? (
+                <span className="loading loading-spinner loading-sm" />
+              ) : (
+                "Create Account"
+              )}
+            </button>
+          </form>
+
+          <p className="text-center text-sm text-base-content/70">
+            Already have an account?{" "}
+            <Link href="/login" className="link link-primary font-medium">
+              Sign in
+            </Link>
+          </p>
+        </div>
+      </div>
+    </main>
+  );
+}
+
+===== D:\PH\Full Stack\SportNest\sportnest-client\src\app\admin\page.tsx =====
+import { Suspense } from "react";
+import Link from "next/link";
+import { redirect } from "next/navigation";
+import { MdArrowBack } from "react-icons/md";
+import { ApiError, statsApi } from "@/lib/api";
+import { AdminDashboard } from "@/components/admin/AdminDashboard";
+
+async function AdminGate() {
+  try {
+    await statsApi.admin(30);
+  } catch (err) {
+    if (err instanceof ApiError && err.status === 403) {
+      redirect("/dashboard");
+    }
+    throw err;
+  }
+  return <AdminDashboard />;
+}
+
+export default function AdminPage() {
+  return (
+    <main className="bg-base-100 text-base-content">
+      <section className="border-b border-border-custom bg-hero text-hero-content1">
+        <div className="mx-auto max-w-7xl px-4 py-10">
+          <Link
+            href="/dashboard"
+            className="btn btn-ghost btn-xs mb-3 gap-1 px-0 text-hero-content1 hover:bg-transparent hover:text-hero-content2"
+          >
+            <MdArrowBack className="h-4 w-4" />
+            Back to dashboard
+          </Link>
+          <h1 className="text-3xl font-extrabold tracking-tight text-hero-content2">
+            Admin Analytics
+          </h1>
+          <p className="mt-1 text-sm text-hero-content1">
+            Platform KPIs, booking trends, sport demand, and top venues.
+          </p>
+        </div>
+      </section>
+
+      <section className="mx-auto max-w-7xl px-4 py-8">
+        <Suspense
+          fallback={
+            <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+              {Array.from({ length: 4 }).map((_, i) => (
+                <div key={i} className="skeleton h-28 rounded-box" />
+              ))}
+            </div>
+          }
+        >
+          <AdminGate />
+        </Suspense>
+      </section>
+    </main>
+  );
+}
+
+===== D:\PH\Full Stack\SportNest\sportnest-client\src\app\api\auth\[...all]\route.ts =====
+import { auth } from "@/lib/auth"; // path to your auth file
+import { toNextJsHandler } from "better-auth/next-js";
+
+export const { POST, GET } = toNextJsHandler(auth);
+
+===== D:\PH\Full Stack\SportNest\sportnest-client\src\app\contact\page.tsx =====
+export default function PrivacyPage() {
+  return (
+    <main className="mx-auto max-w-3xl px-4 py-16">
+      <h1 className="text-3xl font-extrabold">Privacy Policy</h1>
+      <p className="mt-3 text-base-content/70">
+        Coming soon. We&apos;re writing this page.
+      </p>
+    </main>
+  );
+}
+
+===== D:\PH\Full Stack\SportNest\sportnest-client\src\app\dashboard\page.tsx =====
+import { DashboardClient } from "@/components/dashboard/DashboardClient";
+
+export default function DashboardPage() {
+  return (
+    <main className="bg-base-100 text-base-content">
+      <section className="border-b border-border-custom bg-hero text-hero-content1">
+        <div className="mx-auto max-w-7xl px-4 py-10">
+          <h1 className="text-3xl font-extrabold tracking-tight text-hero-content2">
+            Booking &amp; Venue Dashboard
+          </h1>
+          <p className="mt-1 text-sm text-hero-content1">
+            Manage your reserved slots, confirm player requests, and update your
+            listed sports facilities.
+          </p>
+        </div>
+      </section>
+
+      <section className="mx-auto max-w-7xl px-4 py-8">
+        <DashboardClient />
+      </section>
+    </main>
+  );
+}
+
+===== D:\PH\Full Stack\SportNest\sportnest-client\src\app\error.tsx =====
+"use client";
+
+import { useEffect } from "react";
+import Link from "next/link";
+import { MdErrorOutline } from "react-icons/md";
+
+type GlobalErrorProps = {
+  error: Error & { digest?: string };
+  reset: () => void;
+};
+
+export default function GlobalError({ error, reset }: GlobalErrorProps) {
+  useEffect(() => {
+    console.error("SportNest route error:", error);
+  }, [error]);
+
+  return (
+    <main className="flex min-h-[70vh] items-center justify-center bg-base-100 px-4 py-16 text-base-content">
+      <div className="w-full max-w-md rounded-box border border-base-300 bg-base-100 p-8 text-center shadow-sm">
+        <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-xl bg-base-200 text-error">
+          <MdErrorOutline className="h-6 w-6" />
+        </div>
+        <h1 className="mt-4 text-2xl font-extrabold">Something went wrong</h1>
+        <p className="mt-2 text-sm text-base-content/70">
+          An unexpected error occurred while loading this page. Try again or
+          head back to the homepage.
+        </p>
+        <div className="mt-6 flex flex-wrap justify-center gap-3">
+          <button
+            type="button"
+            onClick={reset}
+            className="btn btn-primary btn-sm"
+          >
+            Try Again
+          </button>
+          <Link href="/" className="btn btn-outline btn-sm border-base-300">
+            Back to Home
+          </Link>
+        </div>
+      </div>
+    </main>
+  );
+}
+
+===== D:\PH\Full Stack\SportNest\sportnest-client\src\app\facilities\[id]\edit\page.tsx =====
+import { Suspense } from "react";
+import Link from "next/link";
+import { MdArrowBack } from "react-icons/md";
+import { ApiError, facilitiesApi } from "@/lib/api";
+import { FacilityForm } from "@/components/facilities/FacilityForm";
+import { AdminOnlyGate } from "@/components/facilities/AdminOnlyGate";
+import type { Facility } from "@/types/api";
+
+type EditFacilityPageProps = {
+  params: Promise<{ id: string }>;
+};
+
+function EditFacilitySkeleton() {
+  return (
+    <div className="space-y-4 rounded-box border border-base-300 bg-base-100 p-6">
+      <div className="skeleton h-8 w-56" />
+      <div className="skeleton h-12 w-full" />
+      <div className="skeleton h-12 w-full" />
+      <div className="skeleton h-32 w-full" />
+    </div>
+  );
+}
+
+async function EditFacilityContent({
+  params,
+}: {
+  params: Promise<{ id: string }>;
+}) {
+  const { id } = await params;
+
+  let facility: Facility | null = null;
+  let errorState: "not_found" | "server_error" | null = null;
+
+  try {
+    const response = await facilitiesApi.getById(id);
+    facility = response.data;
+  } catch (err) {
+    if (err instanceof ApiError && (err.status === 404 || err.status === 400)) {
+      errorState = "not_found";
+    } else {
+      errorState = "server_error";
+    }
+  }
+
+  if (errorState === "not_found" || (!facility && !errorState)) {
+    return (
+      <div className="rounded-box border border-base-300 bg-base-100 p-10 text-center">
+        <h2 className="text-xl font-bold">Facility Not Found</h2>
+        <p className="mt-2 text-sm text-base-content/70">
+          This listing no longer exists or the ID is invalid.
+        </p>
+        <Link href="/admin" className="btn btn-primary btn-sm mt-5">
+          Back to Admin
+        </Link>
+      </div>
+    );
+  }
+
+  if (errorState === "server_error" || !facility) {
+    return (
+      <div role="alert" className="alert alert-warning">
+        <span>
+          Unable to load facility details right now. Check that the SportNest
+          API server is running on port 5006.
+        </span>
+      </div>
+    );
+  }
+
+  return (
+    <AdminOnlyGate>
+      <FacilityForm mode="edit" initialFacility={facility} />
+    </AdminOnlyGate>
+  );
+}
+
+export default function EditFacilityPage({ params }: EditFacilityPageProps) {
+  return (
+    <main className="bg-base-100 text-base-content">
+      <section className="border-b border-border-custom bg-hero text-hero-content1">
+        <div className="mx-auto max-w-4xl px-4 py-10">
+          <Link
+            href="/admin"
+            className="btn btn-ghost btn-xs mb-3 gap-1 px-0 text-hero-content1 hover:bg-transparent hover:text-hero-content2"
+          >
+            <MdArrowBack className="h-4 w-4" />
+            Back to admin
+          </Link>
+          <h1 className="text-3xl font-extrabold tracking-tight text-hero-content2">
+            Edit Facility
+          </h1>
+          <p className="mt-1 text-sm text-hero-content1">
+            Update pricing, capacity, description, or daily slot schedule.
+          </p>
+        </div>
+      </section>
+
+      <section className="mx-auto max-w-4xl px-4 py-8">
+        <Suspense fallback={<EditFacilitySkeleton />}>
+          <EditFacilityContent params={params} />
+        </Suspense>
+      </section>
+    </main>
+  );
+}
+
+===== D:\PH\Full Stack\SportNest\sportnest-client\src\app\facilities\[id]\page.tsx =====
+import { Suspense } from "react";
+import Link from "next/link";
+import { Calendar, Clock, MapPin, Persons } from "@gravity-ui/icons";
+import {
+  MdAcUnit,
+  MdArrowBack,
+  MdCheckroom,
+  MdEventAvailable,
+  MdEventSeat,
+  MdLightbulbOutline,
+  MdLocalDrink,
+  MdLocalParking,
+  MdMedicalServices,
+  MdSportsHandball,
+  MdWc,
+  MdWifi,
+} from "react-icons/md";
+import type { IconType } from "react-icons";
+import { ApiError, facilitiesApi } from "@/lib/api";
+import { BookingPanel } from "@/components/facilities/BookingPanel";
+import { FacilityGallery } from "@/components/facilities/FacilityGallery";
+import type { Facility, FacilityAmenity } from "@/types/api";
+
+type FacilityDetailPageProps = {
+  params: Promise<{ id: string }>;
+};
+
+const AMENITY_ICONS: Record<FacilityAmenity, IconType> = {
+  Floodlights: MdLightbulbOutline,
+  Parking: MdLocalParking,
+  "Locker Room": MdCheckroom,
+  "Drinking Water": MdLocalDrink,
+  Washroom: MdWc,
+  "First Aid": MdMedicalServices,
+  "Air Conditioning": MdAcUnit,
+  "Equipment Rental": MdSportsHandball,
+  "Spectator Seating": MdEventSeat,
+  "Wi-Fi": MdWifi,
+};
+
+function FacilityDetailSkeleton() {
+  return (
+    <div className="mx-auto max-w-7xl px-4 py-8">
+      <div className="skeleton mb-6 h-5 w-40" />
+      <div className="grid gap-8 lg:grid-cols-12">
+        <div className="space-y-6 lg:col-span-8">
+          <div className="skeleton aspect-16/9 w-full rounded-box" />
+          <div className="skeleton h-8 w-2/3" />
+          <div className="skeleton h-24 w-full rounded-box" />
+        </div>
+        <div className="lg:col-span-4">
+          <div className="skeleton h-96 w-full rounded-box" />
+        </div>
+      </div>
+    </div>
+  );
+}
+
+async function FacilityDetailContent({
+  params,
+}: {
+  params: Promise<{ id: string }>;
+}) {
+  const { id } = await params;
+
+  let facility: Facility | null = null;
+  let errorState: "not_found" | "server_error" | null = null;
+
+  try {
+    const response = await facilitiesApi.getById(id);
+    facility = response.data;
+  } catch (err) {
+    if (err instanceof ApiError && (err.status === 404 || err.status === 400)) {
+      errorState = "not_found";
+    } else {
+      errorState = "server_error";
+    }
+  }
+
+  if (errorState === "not_found" || (!facility && !errorState)) {
+    return (
+      <div className="mx-auto max-w-2xl px-4 py-20 text-center">
+        <h1 className="text-2xl font-bold">Facility Not Found</h1>
+        <p className="mt-2 text-sm text-base-content/70">
+          This venue may have been removed or the link is invalid.
+        </p>
+        <Link href="/facilities" className="btn btn-primary btn-sm mt-6">
+          Browse All Facilities
+        </Link>
+      </div>
+    );
+  }
+
+  if (errorState === "server_error" || !facility) {
+    return (
+      <div className="mx-auto max-w-3xl px-4 py-12">
+        <div role="alert" className="alert alert-warning">
+          <span>
+            Unable to load venue details right now. Make sure the SportNest API
+            server is running on port 5006.
+          </span>
+        </div>
+      </div>
+    );
+  }
+
+  const amenities = facility.amenities ?? [];
+
+  return (
+    <div className="mx-auto max-w-7xl px-4 py-8">
+      <Link
+        href="/facilities"
+        className="btn btn-ghost btn-sm mb-6 gap-1.5 px-2 text-base-content/75"
+      >
+        <MdArrowBack className="h-4 w-4" />
+        Back to all facilities
+      </Link>
+
+      <div className="grid items-start gap-8 lg:grid-cols-12">
+        {/* Left: Venue Details */}
+        <div className="space-y-6 lg:col-span-8">
+          <FacilityGallery
+            name={facility.name}
+            facilityType={facility.facility_type}
+            coverImage={facility.image}
+            images={facility.images}
+          />
+
+          <div className="space-y-3">
+            <h1 className="text-3xl font-extrabold tracking-tight">
+              {facility.name}
+            </h1>
+            <p className="flex items-center gap-2 text-base text-base-content/75">
+              <MapPin className="h-5 w-5 shrink-0 text-primary" />
+              <span>{facility.location}</span>
+            </p>
+          </div>
+
+          {/* Key Facts Strip */}
+          <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+            <div className="rounded-box border border-base-300 bg-base-200 p-4">
+              <p className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-base-content/60">
+                <Persons className="h-4 w-4 text-primary" />
+                Capacity
+              </p>
+              <p className="mt-1 text-lg font-bold">
+                Up to {facility.capacity} players
+              </p>
+            </div>
+
+            <div className="rounded-box border border-base-300 bg-base-200 p-4">
+              <p className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-base-content/60">
+                <Calendar className="h-4 w-4 text-primary" />
+                Daily Schedule
+              </p>
+              <p className="mt-1 text-lg font-bold">
+                {facility.available_slots.length} time slots
+              </p>
+            </div>
+
+            <div className="col-span-2 rounded-box border border-base-300 bg-base-200 p-4 sm:col-span-1">
+              <p className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-base-content/60">
+                <MdEventAvailable className="h-4 w-4 text-primary" />
+                Total Bookings
+              </p>
+              <p className="mt-1 text-lg font-bold">
+                {facility.booking_count} completed
+              </p>
+            </div>
+          </div>
+
+          {/* Description */}
+          <section className="rounded-box border border-base-300 bg-base-100 p-6">
+            <h2 className="text-lg font-bold">About this facility</h2>
+            <p className="mt-2 leading-relaxed text-base-content/80">
+              {facility.description}
+            </p>
+          </section>
+
+          {/* Amenities */}
+          {amenities.length > 0 && (
+            <section className="rounded-box border border-base-300 bg-base-100 p-6">
+              <h2 className="text-lg font-bold">Venue Amenities</h2>
+              <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-3">
+                {amenities.map((amenity) => {
+                  const Icon = AMENITY_ICONS[amenity];
+                  return (
+                    <div
+                      key={amenity}
+                      className="flex items-center gap-2.5 rounded-lg border border-base-300 bg-base-200 px-3 py-2.5 text-sm font-medium"
+                    >
+                      {Icon && (
+                        <Icon className="h-4 w-4 shrink-0 text-primary" />
+                      )}
+                      <span className="truncate">{amenity}</span>
+                    </div>
+                  );
+                })}
+              </div>
+            </section>
+          )}
+
+          {/* Daily Slots Reference */}
+          <section className="rounded-box border border-base-300 bg-base-100 p-6">
+            <h2 className="flex items-center gap-2 text-lg font-bold">
+              <Clock className="h-5 w-5 text-primary" />
+              Standard Daily Slots
+            </h2>
+            <div className="mt-3 flex flex-wrap gap-2">
+              {facility.available_slots.map((slot) => (
+                <span
+                  key={slot}
+                  className="badge badge-lg border border-base-300 bg-base-200 text-base-content"
+                >
+                  {slot}
+                </span>
+              ))}
+            </div>
+            <p className="mt-4 text-xs text-base-content/60">
+              Listed by:{" "}
+              <span className="font-medium">{facility.owner_email}</span>
+            </p>
+          </section>
+        </div>
+
+        {/* Right: Sticky Live Slot Booking Panel */}
+        <div className="lg:col-span-4">
+          <BookingPanel facility={facility} />
+        </div>
+      </div>
+    </div>
+  );
+}
+
+export default function FacilityDetailPage({
+  params,
+}: FacilityDetailPageProps) {
+  return (
+    <main className="bg-base-100 text-base-content">
+      <Suspense fallback={<FacilityDetailSkeleton />}>
+        <FacilityDetailContent params={params} />
+      </Suspense>
+    </main>
+  );
+}
+
+===== D:\PH\Full Stack\SportNest\sportnest-client\src\app\facilities\new\page.tsx =====
+import Link from "next/link";
+import { MdArrowBack } from "react-icons/md";
+import { FacilityForm } from "@/components/facilities/FacilityForm";
+import { AdminOnlyGate } from "@/components/facilities/AdminOnlyGate";
+
+export default function NewFacilityPage() {
+  return (
+    <main className="bg-base-100 text-base-content">
+      <section className="border-b border-border-custom bg-hero text-hero-content1">
+        <div className="mx-auto max-w-4xl px-4 py-10">
+          <Link
+            href="/facilities"
+            className="btn btn-ghost btn-xs mb-3 gap-1 px-0 text-hero-content1 hover:bg-transparent hover:text-hero-content2"
+          >
+            <MdArrowBack className="h-4 w-4" />
+            Back to facilities
+          </Link>
+          <h1 className="text-3xl font-extrabold tracking-tight text-hero-content2">
+            List a Sports Facility
+          </h1>
+          <p className="mt-1 text-sm text-hero-content1">
+            Set your hourly price, player capacity, and daily open slots so
+            players can book immediately.
+          </p>
+        </div>
+      </section>
+
+      <section className="mx-auto max-w-4xl px-4 py-8">
+        <AdminOnlyGate>
+          <FacilityForm mode="create" />
+        </AdminOnlyGate>
+      </section>
+    </main>
+  );
+}
+
+===== D:\PH\Full Stack\SportNest\sportnest-client\src\app\facilities\page.tsx =====
+import { Suspense } from "react";
+import { FacilityFilters } from "@/components/facilities/FacilityFilters";
+import { ListVenueCta } from "@/components/facilities/ListVenueCta";
+import {
+  FacilitiesList,
+  FacilitiesListSkeleton,
+  type FacilitiesSearchParams,
+} from "@/components/facilities/FacilitiesList";
+
+type FacilitiesPageProps = {
+  searchParams: FacilitiesSearchParams;
+};
+
+export default function FacilitiesPage({ searchParams }: FacilitiesPageProps) {
+  return (
+    <main className="bg-base-100 text-base-content">
+      <section className="border-b border-border-custom bg-hero text-hero-content1">
+        <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-4 px-4 py-10">
+          <div>
+            <h1 className="text-3xl font-extrabold tracking-tight text-hero-content2">
+              Explore Sports Facilities
+            </h1>
+            <p className="mt-1 text-sm text-hero-content1">
+              Compare hourly pricing, player capacity, and daily slots across
+              verified venues
+            </p>
+          </div>
+
+          <ListVenueCta />
+        </div>
+      </section>
+
+      <section className="mx-auto max-w-7xl space-y-8 px-4 py-8">
+        <Suspense
+          fallback={<div className="skeleton h-32 w-full rounded-box" />}
+        >
+          <FacilityFilters />
+        </Suspense>
+
+        <Suspense fallback={<FacilitiesListSkeleton />}>
+          <FacilitiesList searchParams={searchParams} />
+        </Suspense>
+      </section>
+    </main>
+  );
+}
+
+===== D:\PH\Full Stack\SportNest\sportnest-client\src\app\layout.tsx =====
+import { Suspense } from "react";
+import type { Metadata } from "next";
+import { Inter } from "next/font/google";
+import { AppProviders } from "@/components/providers/AppProviders";
+import { Navbar } from "@/components/layout/Navbar";
+import { Footer } from "@/components/layout/Footer";
+import "./globals.css";
+
+const inter = Inter({ subsets: ["latin"] });
+
+export const metadata: Metadata = {
+  title: "SportNest | Book Sports Facilities Effortlessly",
+  description:
+    "Discover, compare, and book sports turfs, courts, pools, and arenas near you.",
+};
+
+function NavbarFallback() {
+  return (
+    <header className="sticky top-0 z-40 h-16 border-b border-border-custom bg-hero/95 backdrop-blur" />
+  );
+}
+
+export default function RootLayout({
+  children,
+}: Readonly<{
+  children: React.ReactNode;
+}>) {
+  return (
+    <html lang="en" suppressHydrationWarning>
+      <body
+        className={`${inter.className} flex min-h-screen flex-col bg-base-100 text-base-content antialiased`}
+      >
+        <AppProviders>
+          <Suspense fallback={<NavbarFallback />}>
+            <Navbar />
+          </Suspense>
+          <div className="flex-1">{children}</div>
+          <Footer />
+        </AppProviders>
+      </body>
+    </html>
+  );
+}
+
+===== D:\PH\Full Stack\SportNest\sportnest-client\src\app\not-found.tsx =====
+import Link from "next/link";
+import { MdSportsSoccer } from "react-icons/md";
+
+export default function NotFound() {
+  return (
+    <main className="flex min-h-[70vh] items-center justify-center bg-base-100 px-4 py-16 text-base-content">
+      <div className="w-full max-w-md rounded-box border border-base-300 bg-base-100 p-8 text-center shadow-sm">
+        <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-xl bg-base-200 text-primary">
+          <MdSportsSoccer className="h-6 w-6" />
+        </div>
+        <p className="mt-4 text-xs font-bold uppercase tracking-widest text-primary">
+          Error 404
+        </p>
+        <h1 className="mt-1 text-2xl font-extrabold">Page not found</h1>
+        <p className="mt-2 text-sm text-base-content/70">
+          The page or venue you&apos;re looking for doesn&apos;t exist or may
+          have been moved.
+        </p>
+        <div className="mt-6 flex flex-wrap justify-center gap-3">
+          <Link href="/" className="btn btn-primary btn-sm">
+            Back to Home
+          </Link>
+          <Link
+            href="/facilities"
+            className="btn btn-outline btn-sm border-base-300"
+          >
+            Browse Facilities
+          </Link>
+        </div>
+      </div>
+    </main>
+  );
+}
+
+===== D:\PH\Full Stack\SportNest\sportnest-client\src\app\page.tsx =====
+import { Suspense } from "react";
+import Link from "next/link";
+import {
+  Calendar,
+  ChevronRight,
+  CircleCheck,
+  Clock,
+  Magnifier,
+  MapPin,
+} from "@gravity-ui/icons";
+import {
+  MdFitnessCenter,
+  MdPool,
+  MdSportsBasketball,
+  MdSportsCricket,
+  MdSportsSoccer,
+  MdSportsTennis,
+  MdStadium,
+  MdVerifiedUser,
+} from "react-icons/md";
+import { GiShuttlecock } from "react-icons/gi";
+import type { IconType } from "react-icons";
+import { FACILITY_TYPES, type FacilityType } from "@/types/api";
+import { HeroSearchBar } from "@/components/home/HeroSearchBar";
+import { SportsMarquee } from "@/components/home/SportsMarquee";
+import {
+  FeaturedFacilities,
+  FeaturedFacilitiesSkeleton,
+} from "@/components/home/FeaturedFacilities";
+
+const POPULAR_AREAS = [
+  "Dhanmondi",
+  "Banani",
+  "Uttara",
+  "Gulshan",
+  "Mirpur",
+  "Bashundhara",
+];
+
+const SPORT_CARDS: Record<FacilityType, { icon: IconType; subtitle: string }> =
+  {
+    "Football Turf": {
+      icon: MdSportsSoccer,
+      subtitle: "5-a-side & 7-a-side turfs",
+    },
+    "Cricket Pitch": {
+      icon: MdSportsCricket,
+      subtitle: "Turf & astro practice nets",
+    },
+    "Badminton Court": {
+      icon: GiShuttlecock,
+      subtitle: "Indoor wooden & PVC mats",
+    },
+    "Basketball Court": {
+      icon: MdSportsBasketball,
+      subtitle: "Full & half-court games",
+    },
+    "Tennis Court": {
+      icon: MdSportsTennis,
+      subtitle: "Clay & hard singles/doubles",
+    },
+    "Swimming Pool": {
+      icon: MdPool,
+      subtitle: "Lap pools & hourly lanes",
+    },
+    "Indoor Arena": {
+      icon: MdStadium,
+      subtitle: "All-weather multi-sport domes",
+    },
+    "Gym & Fitness": {
+      icon: MdFitnessCenter,
+      subtitle: "Strength & conditioning studios",
+    },
+  };
+
+const BOOKING_STEPS = [
+  {
+    step: "01",
+    icon: Magnifier,
+    title: "Find a Venue",
+    description:
+      "Filter by sport, neighborhood, and hourly rate to find a space that fits your group size.",
+  },
+  {
+    step: "02",
+    icon: Calendar,
+    title: "Choose Date & Time Slot",
+    description:
+      "Check live slot availability for any date. Already-booked slots are locked automatically.",
+  },
+  {
+    step: "03",
+    icon: CircleCheck,
+    title: "Confirm & Track",
+    description:
+      "Lock in your booking with transparent hourly pricing and manage upcoming games from your dashboard.",
+  },
+];
+
+export default function HomePage() {
+  return (
+    <main className="bg-base-100 text-base-content">
+      {/* 1. Split Booking-First Hero */}
+      <section className="border-b border-border-custom bg-hero text-hero-content1">
+        <div className="mx-auto grid max-w-7xl items-center gap-10 px-4 py-14 lg:grid-cols-12 lg:py-20">
+          <div className="lg:col-span-7">
+            <p className="inline-flex items-center gap-2 rounded-full border border-border-custom bg-base-100 px-3 py-1 text-xs font-semibold text-base-content">
+              <span className="h-2 w-2 rounded-full bg-primary" />
+              Real-Time Sports Venue Booking
+            </p>
+
+            <h1 className="mt-4 text-3xl font-extrabold tracking-tight text-hero-content2 sm:text-5xl">
+              Find and book sports venues without the back-and-forth
+            </h1>
+
+            <p className="mt-4 max-w-xl text-base leading-relaxed text-hero-content1">
+              Browse verified football turfs, cricket nets, badminton courts,
+              swimming pools, and indoor arenas. Compare transparent hourly
+              rates and reserve open time slots directly.
+            </p>
+
+            <HeroSearchBar />
+
+            <div className="mt-5 flex flex-wrap items-center gap-x-6 gap-y-2 text-sm text-hero-content1">
+              <span className="inline-flex items-center gap-1.5">
+                <Clock className="h-4 w-4 text-primary" />
+                Live slot locking
+              </span>
+              <span className="inline-flex items-center gap-1.5">
+                <MdVerifiedUser className="h-4 w-4 text-primary" />
+                Fixed hourly pricing
+              </span>
+              <span className="inline-flex items-center gap-1.5">
+                <CircleCheck className="h-4 w-4 text-primary" />
+                No double bookings
+              </span>
+            </div>
+          </div>
+
+          <div className="lg:col-span-5">
+            <div className="rounded-box border border-border-custom bg-base-100 p-6 text-base-content shadow-sm">
+              <div className="flex items-center justify-between border-b border-base-300 pb-4">
+                <div>
+                  <p className="text-xs font-semibold uppercase tracking-wider text-base-content/60">
+                    Quick Browse
+                  </p>
+                  <h2 className="mt-0.5 text-lg font-bold">
+                    Popular Locations in Dhaka
+                  </h2>
+                </div>
+                <MapPin className="h-5 w-5 text-primary" />
+              </div>
+
+              <div className="mt-4 flex flex-wrap gap-2">
+                {POPULAR_AREAS.map((area) => (
+                  <Link
+                    key={area}
+                    href={`/facilities?search=${encodeURIComponent(area)}`}
+                    className="btn btn-sm border border-base-300 bg-base-200 font-medium text-base-content hover:border-primary hover:bg-primary hover:text-primary-content"
+                  >
+                    {area}
+                  </Link>
+                ))}
+              </div>
+
+              <div className="mt-6 grid grid-cols-3 gap-3 border-t border-base-300 pt-5 text-center">
+                <div className="rounded-lg bg-base-200 p-3">
+                  <p className="text-xl font-bold text-primary">8</p>
+                  <p className="mt-0.5 text-xs text-base-content/70">
+                    Sport Types
+                  </p>
+                </div>
+                <div className="rounded-lg bg-base-200 p-3">
+                  <p className="text-xl font-bold text-primary">24h</p>
+                  <p className="mt-0.5 text-xs text-base-content/70">
+                    Online Slots
+                  </p>
+                </div>
+                <div className="rounded-lg bg-base-200 p-3">
+                  <p className="text-xl font-bold text-primary">0%</p>
+                  <p className="mt-0.5 text-xs text-base-content/70">
+                    Hidden Fees
+                  </p>
+                </div>
+              </div>
+
+              <div className="mt-5 flex flex-col gap-2 sm:flex-row">
+                <Link
+                  href="/facilities"
+                  className="btn btn-primary btn-sm flex-1 gap-1"
+                >
+                  Browse All Venues
+                  <ChevronRight className="h-4 w-4" />
+                </Link>
+                <Link
+                  href="/facilities/new"
+                  className="btn btn-sm flex-1 border-0 bg-button-special text-button-special-content hover:opacity-90"
+                >
+                  List Your Venue
+                </Link>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      {/* 2. Sports Marquee Strip */}
+      <SportsMarquee />
+
+      {/* 3. Live Featured Facilities */}
+      <section className="mx-auto max-w-7xl px-4 py-14">
+        <div className="mb-8 flex flex-wrap items-end justify-between gap-4 border-b border-base-300 pb-4">
+          <div>
+            <h2 className="text-2xl font-bold sm:text-3xl">Available Venues</h2>
+            <p className="mt-1 text-sm text-base-content/70">
+              Popular sports facilities with live slot schedules
+            </p>
+          </div>
+          <Link
+            href="/facilities"
+            className="btn btn-outline btn-sm gap-1 border-base-300"
+          >
+            View all venues
+            <ChevronRight className="h-4 w-4" />
+          </Link>
+        </div>
+
+        <Suspense fallback={<FeaturedFacilitiesSkeleton />}>
+          <FeaturedFacilities />
+        </Suspense>
+      </section>
+
+      {/* 4. Browse by Sport Grid */}
+      <section className="border-y border-base-300 bg-base-200 py-14">
+        <div className="mx-auto max-w-7xl px-4">
+          <div className="mb-8">
+            <h2 className="text-2xl font-bold sm:text-3xl">Browse by Sport</h2>
+            <p className="mt-1 text-sm text-base-content/70">
+              Jump straight to the courts, pitches, or pools you want to play on
+            </p>
+          </div>
+
+          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+            {FACILITY_TYPES.map((type) => {
+              const { icon: Icon, subtitle } = SPORT_CARDS[type];
+              return (
+                <Link
+                  key={type}
+                  href={`/facilities?facility_type=${encodeURIComponent(type)}`}
+                  className="group flex items-start gap-4 rounded-box border border-base-300 bg-base-100 p-4 transition-colors hover:border-primary"
+                >
+                  <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg bg-base-200 text-primary transition-colors group-hover:bg-primary group-hover:text-primary-content">
+                    <Icon className="h-5 w-5" />
+                  </div>
+                  <div className="min-w-0">
+                    <h3 className="font-semibold text-base-content group-hover:text-primary">
+                      {type}
+                    </h3>
+                    <p className="mt-0.5 text-xs text-base-content/70">
+                      {subtitle}
+                    </p>
+                  </div>
+                </Link>
+              );
+            })}
+          </div>
+        </div>
+      </section>
+
+      {/* 5. How Booking Works */}
+      <section
+        id="how-it-works"
+        className="mx-auto max-w-7xl scroll-mt-20 px-4 py-14"
+      >
+        <div className="mb-8">
+          <h2 className="text-2xl font-bold sm:text-3xl">How Booking Works</h2>
+          <p className="mt-1 text-sm text-base-content/70">
+            Three straightforward steps from searching to stepping onto the
+            pitch
+          </p>
+        </div>
+
+        <div className="grid gap-6 md:grid-cols-3">
+          {BOOKING_STEPS.map((item) => {
+            const Icon = item.icon;
+            return (
+              <div
+                key={item.step}
+                className="rounded-box border border-base-300 bg-base-100 p-6"
+              >
+                <div className="flex items-center justify-between">
+                  <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-base-200 text-primary">
+                    <Icon className="h-5 w-5" />
+                  </div>
+                  <span className="text-xs font-bold tracking-widest text-base-content/40">
+                    STEP {item.step}
+                  </span>
+                </div>
+                <h3 className="mt-4 text-lg font-semibold">{item.title}</h3>
+                <p className="mt-2 text-sm leading-relaxed text-base-content/70">
+                  {item.description}
+                </p>
+              </div>
+            );
+          })}
+        </div>
+      </section>
+
+      {/* 6. Venue Owner CTA */}
+      <section className="mx-auto max-w-7xl px-4 pb-16">
+        <div className="flex flex-col items-start justify-between gap-6 rounded-box border border-border-custom bg-hero p-8 text-hero-content1 md:flex-row md:items-center">
+          <div className="max-w-2xl">
+            <h2 className="text-2xl font-bold text-hero-content2">
+              Manage a turf, court, or sports arena?
+            </h2>
+            <p className="mt-2 text-sm leading-relaxed text-hero-content1">
+              Publish your hourly rates and daily time slots on SportNest.
+              Accept or manage player bookings from one clean owner dashboard.
+            </p>
+          </div>
+          <Link
+            href="/facilities/new"
+            className="btn shrink-0 border-0 bg-button-special text-button-special-content hover:opacity-90"
+          >
+            List Your Facility
+          </Link>
+        </div>
+      </section>
+    </main>
+  );
+}
+
+===== D:\PH\Full Stack\SportNest\sportnest-client\src\app\privacy\page.tsx =====
+export default function PrivacyPage() {
+  return (
+    <main className="mx-auto max-w-3xl px-4 py-16">
+      <h1 className="text-3xl font-extrabold">Privacy Policy</h1>
+      <p className="mt-3 text-base-content/70">
+        Coming soon. We&apos;re writing this page.
+      </p>
+    </main>
+  );
+}
+
+===== D:\PH\Full Stack\SportNest\sportnest-client\src\app\sitemap\page.tsx =====
+export default function PrivacyPage() {
+  return (
+    <main className="mx-auto max-w-3xl px-4 py-16">
+      <h1 className="text-3xl font-extrabold">Privacy Policy</h1>
+      <p className="mt-3 text-base-content/70">
+        Coming soon. We&apos;re writing this page.
+      </p>
+    </main>
+  );
+}
+
+===== D:\PH\Full Stack\SportNest\sportnest-client\src\app\terms\page.tsx =====
+export default function PrivacyPage() {
+  return (
+    <main className="mx-auto max-w-3xl px-4 py-16">
+      <h1 className="text-3xl font-extrabold">Privacy Policy</h1>
+      <p className="mt-3 text-base-content/70">
+        Coming soon. We&apos;re writing this page.
+      </p>
+    </main>
+  );
+}
+
+===== D:\PH\Full Stack\SportNest\sportnest-client\src\components\admin\AdminDashboard.tsx =====
+"use client";
+
+import { useEffect, useState } from "react";
+import toast from "react-hot-toast";
+import {
+  MdAttachMoney,
+  MdEventAvailable,
+  MdPending,
+  MdStadium,
+} from "react-icons/md";
+import { statsApi } from "@/lib/api";
+import type { AdminStats } from "@/types/api";
+import { KpiCard } from "./KpiCard";
+import { BookingsTrendChart } from "./BookingsTrendChart";
+import { SportSplitChart } from "./SportSplitChart";
+import { TopVenuesChart } from "./TopVenuesChart";
+
+const WINDOWS = [7, 30, 90] as const;
+type Window = (typeof WINDOWS)[number];
+
+export function AdminDashboard() {
+  const [windowDays, setWindowDays] = useState<Window>(30);
+  const [data, setData] = useState<AdminStats | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    let cancelled = false;
+
+    statsApi
+      .admin(windowDays)
+      .then((res) => {
+        if (cancelled) return;
+        setData(res.data);
+        setError(null);
+      })
+      .catch((err) => {
+        if (cancelled) return;
+        const msg = err?.message || "Could not load admin stats.";
+        setError(msg);
+        toast.error(msg);
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [windowDays]);
+
+  const loading = data === null && error === null;
+
+  return (
+    <div className="space-y-6">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <p className="text-sm text-base-content/70">
+          Platform-wide performance overview.
+        </p>
+        <div className="flex gap-1.5">
+          {WINDOWS.map((w) => (
+            <button
+              key={w}
+              type="button"
+              onClick={() => {
+                if (w === windowDays) return;
+                setData(null);
+                setError(null);
+                setWindowDays(w);
+              }}
+              className={
+                windowDays === w
+                  ? "btn btn-xs border-0 bg-primary text-primary-content"
+                  : "btn btn-xs border border-base-300 bg-base-100 text-base-content hover:border-primary"
+              }
+            >
+              {w}d
+            </button>
+          ))}
+        </div>
+      </div>
+
+      {error && (
+        <div role="alert" className="alert alert-warning">
+          <span>{error}</span>
+        </div>
+      )}
+
+      {loading ? (
+        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+          {Array.from({ length: 4 }).map((_, i) => (
+            <div key={i} className="skeleton h-28 rounded-box" />
+          ))}
+        </div>
+      ) : data ? (
+        <>
+          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+            <KpiCard
+              label="Total Revenue"
+              value={`à§³${data.kpis.totalRevenue.toLocaleString()}`}
+              hint={`Last ${data.window} days`}
+              Icon={MdAttachMoney}
+              accent="success"
+            />
+            <KpiCard
+              label="Pending Approvals"
+              value={data.kpis.pendingApprovals.toLocaleString()}
+              hint="All-time"
+              Icon={MdPending}
+              accent="warning"
+            />
+            <KpiCard
+              label="Confirmed Bookings"
+              value={data.kpis.confirmedBookings.toLocaleString()}
+              hint={`Last ${data.window} days`}
+              Icon={MdEventAvailable}
+              accent="primary"
+            />
+            <KpiCard
+              label="Active Venues"
+              value={data.kpis.activeVenues.toLocaleString()}
+              hint="Platform-wide"
+              Icon={MdStadium}
+              accent="neutral"
+            />
+          </div>
+
+          <div className="grid gap-5 lg:grid-cols-3">
+            <div className="lg:col-span-2">
+              <BookingsTrendChart data={data.trend} />
+            </div>
+            <SportSplitChart data={data.bySport} />
+          </div>
+
+          <div className="grid gap-5 lg:grid-cols-2">
+            <TopVenuesChart data={data.topVenues} />
+            <div className="rounded-box border border-base-300 bg-base-100 p-5 shadow-sm">
+              <h3 className="text-sm font-bold">Highlights</h3>
+              <ul className="mt-3 space-y-2 text-sm text-base-content/80">
+                <li>
+                  <strong>{data.kpis.totalBookings}</strong> bookings in the
+                  last {data.window} days.
+                </li>
+                <li>
+                  <strong>à§³{data.kpis.totalRevenue.toLocaleString()}</strong>{" "}
+                  gross booking value (confirmed + pending).
+                </li>
+                <li>
+                  <strong>{data.kpis.pendingApprovals}</strong> bookings waiting
+                  for approval.
+                </li>
+              </ul>
+            </div>
+          </div>
+        </>
+      ) : null}
+    </div>
+  );
+}
+
+===== D:\PH\Full Stack\SportNest\sportnest-client\src\components\admin\BookingsTrendChart.tsx =====
+"use client";
+
+import {
+  CartesianGrid,
+  Line,
+  LineChart,
+  ResponsiveContainer,
+  Tooltip,
+  XAxis,
+  YAxis,
+} from "recharts";
+import type { AdminStats } from "@/types/api";
+
+type Props = { data: AdminStats["trend"] };
+
+const fmtDay = (iso: string) => {
+  const d = new Date(iso);
+  return d.toLocaleDateString("en-GB", { day: "2-digit", month: "short" });
+};
+
+export function BookingsTrendChart({ data }: Props) {
+  return (
+    <div className="rounded-box border border-base-300 bg-base-100 p-5 shadow-sm">
+      <h3 className="text-sm font-bold">Bookings &amp; Revenue Trend</h3>
+      <p className="mt-1 text-xs text-base-content/60">
+        Last {data.length} days
+      </p>
+      <div className="mt-4 h-64">
+        <ResponsiveContainer width="100%" height="100%">
+          <LineChart data={data}>
+            <CartesianGrid strokeDasharray="3 3" opacity={0.2} />
+            <XAxis
+              dataKey="date"
+              tickFormatter={(v: string) => fmtDay(v)}
+              tick={{ fontSize: 11 }}
+              interval="preserveStartEnd"
+            />
+            <YAxis yAxisId="left" tick={{ fontSize: 11 }} />
+            <YAxis
+              yAxisId="right"
+              orientation="right"
+              tick={{ fontSize: 11 }}
+            />
+            <Tooltip
+              labelFormatter={(label) =>
+                typeof label === "string" ? fmtDay(label) : label
+              }
+              formatter={(value, name) => {
+                const num = typeof value === "number" ? value : Number(value);
+                return name === "revenue"
+                  ? [`à§³${num.toLocaleString()}`, "revenue"]
+                  : [num, name];
+              }}
+            />
+            <Line
+              yAxisId="left"
+              type="monotone"
+              dataKey="bookings"
+              stroke="#22c55e"
+              strokeWidth={2}
+              dot={false}
+            />
+            <Line
+              yAxisId="right"
+              type="monotone"
+              dataKey="revenue"
+              stroke="#3b82f6"
+              strokeWidth={2}
+              dot={false}
+            />
+          </LineChart>
+        </ResponsiveContainer>
+      </div>
+    </div>
+  );
+}
+
+===== D:\PH\Full Stack\SportNest\sportnest-client\src\components\admin\KpiCard.tsx =====
+import type { IconType } from "react-icons";
+import { MdArrowOutward } from "react-icons/md";
+
+type KpiCardProps = {
+  label: string;
+  value: string;
+  hint?: string;
+  Icon: IconType;
+  accent?: "primary" | "success" | "warning" | "error" | "neutral";
+};
+
+const ACCENT_CLASS: Record<NonNullable<KpiCardProps["accent"]>, string> = {
+  primary: "text-primary",
+  success: "text-success",
+  warning: "text-warning",
+  error: "text-error",
+  neutral: "text-base-content",
+};
+
+export function KpiCard({
+  label,
+  value,
+  hint,
+  Icon,
+  accent = "primary",
+}: KpiCardProps) {
+  return (
+    <div className="rounded-box border border-base-300 bg-base-100 p-5 shadow-sm">
+      <div className="flex items-center justify-between">
+        <span className="text-xs font-semibold uppercase tracking-wider text-base-content/60">
+          {label}
+        </span>
+        <Icon className={`h-5 w-5 ${ACCENT_CLASS[accent]}`} />
+      </div>
+      <p className={`mt-3 text-2xl font-extrabold ${ACCENT_CLASS[accent]}`}>
+        {value}
+      </p>
+      {hint && (
+        <p className="mt-1 inline-flex items-center gap-1 text-xs text-base-content/60">
+          <MdArrowOutward className="h-3 w-3" />
+          {hint}
+        </p>
+      )}
+    </div>
+  );
+}
+
+===== D:\PH\Full Stack\SportNest\sportnest-client\src\components\admin\SportSplitChart.tsx =====
+"use client";
+
+import { Legend, Pie, PieChart, ResponsiveContainer, Tooltip } from "recharts";
+import type { AdminStats } from "@/types/api";
+
+type Props = { data: AdminStats["bySport"] };
+
+const COLORS = [
+  "#22c55e",
+  "#3b82f6",
+  "#f59e0b",
+  "#ef4444",
+  "#a855f7",
+  "#06b6d4",
+  "#eab308",
+  "#f97316",
+];
+
+export function SportSplitChart({ data }: Props) {
+  return (
+    <div className="rounded-box border border-base-300 bg-base-100 p-5 shadow-sm">
+      <h3 className="text-sm font-bold">Bookings by Sport Type</h3>
+      <p className="mt-1 text-xs text-base-content/60">
+        Demand distribution in window
+      </p>
+      <div className="mt-4 h-64">
+        {data.length === 0 ? (
+          <p className="pt-12 text-center text-sm text-base-content/60">
+            No bookings in this window yet.
+          </p>
+        ) : (
+          <ResponsiveContainer width="100%" height="100%">
+            <PieChart>
+              <Pie
+                data={data}
+                dataKey="count"
+                nameKey="sport"
+                innerRadius={50}
+                outerRadius={80}
+                paddingAngle={2}
+                fill={COLORS as unknown as string}
+              />
+              <Tooltip
+                formatter={(value) => {
+                  const num = typeof value === "number" ? value : Number(value);
+                  return [num, "bookings"];
+                }}
+              />
+              <Legend
+                wrapperStyle={{ fontSize: 12 }}
+                iconSize={10}
+                layout="vertical"
+                align="right"
+                verticalAlign="middle"
+              />
+            </PieChart>
+          </ResponsiveContainer>
+        )}
+      </div>
+    </div>
+  );
+}
+
+===== D:\PH\Full Stack\SportNest\sportnest-client\src\components\admin\TopVenuesChart.tsx =====
+"use client";
+
+import {
+  Bar,
+  BarChart,
+  CartesianGrid,
+  ResponsiveContainer,
+  Tooltip,
+  XAxis,
+  YAxis,
+} from "recharts";
+import type { AdminStats } from "@/types/api";
+
+type Props = { data: AdminStats["topVenues"] };
+
+export function TopVenuesChart({ data }: Props) {
+  const chartData = data.map((v) => ({
+    name: v.name.length > 18 ? `${v.name.slice(0, 18)}â€¦` : v.name,
+    bookings: v.bookings,
+  }));
+
+  return (
+    <div className="rounded-box border border-base-300 bg-base-100 p-5 shadow-sm">
+      <h3 className="text-sm font-bold">Top 5 Venues</h3>
+      <p className="mt-1 text-xs text-base-content/60">By booking volume</p>
+      <div className="mt-4 h-64">
+        {chartData.length === 0 ? (
+          <p className="pt-12 text-center text-sm text-base-content/60">
+            No venue activity yet.
+          </p>
+        ) : (
+          <ResponsiveContainer width="100%" height="100%">
+            <BarChart data={chartData} layout="vertical">
+              <CartesianGrid strokeDasharray="3 3" opacity={0.2} />
+              <XAxis type="number" tick={{ fontSize: 11 }} />
+              <YAxis
+                dataKey="name"
+                type="category"
+                tick={{ fontSize: 11 }}
+                width={120}
+              />
+              <Tooltip
+                formatter={(value) => {
+                  const num = typeof value === "number" ? value : Number(value);
+                  return [num, "bookings"];
+                }}
+              />
+              <Bar dataKey="bookings" fill="#22c55e" radius={[0, 4, 4, 0]} />
+            </BarChart>
+          </ResponsiveContainer>
+        )}
+      </div>
+    </div>
+  );
+}
+
+===== D:\PH\Full Stack\SportNest\sportnest-client\src\components\dashboard\CustomerActivityChart.tsx =====
+"use client";
+
+import { useEffect, useState } from "react";
+import {
+  Bar,
+  BarChart,
+  CartesianGrid,
+  ResponsiveContainer,
+  Tooltip,
+  XAxis,
+  YAxis,
+} from "recharts";
+import { statsApi } from "@/lib/api";
+import type { CustomerStats } from "@/types/api";
+
+export function CustomerActivityChart() {
+  const [data, setData] = useState<CustomerStats["monthlyActivity"] | null>(
+    null,
+  );
+
+  useEffect(() => {
+    let cancelled = false;
+    statsApi
+      .customer()
+      .then((res) => {
+        if (!cancelled) setData(res.data.monthlyActivity);
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  if (!data) {
+    return <div className="skeleton h-56 w-full rounded-box" />;
+  }
+
+  if (data.length === 0) {
+    return (
+      <div className="rounded-box border border-base-300 bg-base-100 p-6 text-sm text-base-content/70">
+        Your booking activity will appear here once you have bookings.
+      </div>
+    );
+  }
+
+  return (
+    <div className="rounded-box border border-base-300 bg-base-100 p-5 shadow-sm">
+      <h3 className="text-sm font-bold">Your Monthly Activity</h3>
+      <p className="mt-1 text-xs text-base-content/60">
+        Bookings over the last {data.length} months
+      </p>
+      <div className="mt-4 h-56">
+        <ResponsiveContainer width="100%" height="100%">
+          <BarChart data={data}>
+            <CartesianGrid strokeDasharray="3 3" opacity={0.2} />
+            <XAxis dataKey="month" tick={{ fontSize: 11 }} />
+            <YAxis tick={{ fontSize: 11 }} />
+            <Tooltip
+              formatter={(value) => {
+                const num = typeof value === "number" ? value : Number(value);
+                return [num, "bookings"];
+              }}
+            />
+            <Bar dataKey="count" fill="#22c55e" radius={[4, 4, 0, 0]} />
+          </BarChart>
+        </ResponsiveContainer>
+      </div>
+    </div>
+  );
+}
+
+===== D:\PH\Full Stack\SportNest\sportnest-client\src\components\dashboard\CustomerSummaryCards.tsx =====
+"use client";
+
+import { useEffect, useState } from "react";
+import {
+  MdAttachMoney,
+  MdEventAvailable,
+  MdSportsSoccer,
+} from "react-icons/md";
+import { statsApi } from "@/lib/api";
+import type { CustomerStats } from "@/types/api";
+import { KpiCard } from "@/components/admin/KpiCard";
+
+export function CustomerSummaryCards() {
+  const [data, setData] = useState<CustomerStats["kpis"] | null>(null);
+
+  useEffect(() => {
+    let cancelled = false;
+    statsApi
+      .customer()
+      .then((res) => {
+        if (!cancelled) setData(res.data.kpis);
+      })
+      .catch(() => {
+        /* silent â€” dashboard still works without these */
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  if (!data) {
+    return (
+      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+        {Array.from({ length: 3 }).map((_, i) => (
+          <div key={i} className="skeleton h-28 rounded-box" />
+        ))}
+      </div>
+    );
+  }
+
+  return (
+    <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+      <KpiCard
+        label="Upcoming Matches"
+        value={data.upcomingMatches.toLocaleString()}
+        hint="Confirmed, today or later"
+        Icon={MdEventAvailable}
+        accent="primary"
+      />
+      <KpiCard
+        label="Hours Played"
+        value={`${data.totalHoursPlayed} hr`}
+        hint="All-time"
+        Icon={MdSportsSoccer}
+        accent="success"
+      />
+      <KpiCard
+        label="Total Spent"
+        value={`à§³${data.totalSpent.toLocaleString()}`}
+        hint={`${data.totalBookings} booking(s) total`}
+        Icon={MdAttachMoney}
+        accent="warning"
+      />
+    </div>
+  );
+}
+
+===== D:\PH\Full Stack\SportNest\sportnest-client\src\components\dashboard\DashboardClient.tsx =====
+"use client";
+
+import { useEffect, useState } from "react";
+import Image from "next/image";
+import Link from "next/link";
+import toast from "react-hot-toast";
+import { Calendar, Clock, MapPin, Persons, Plus } from "@gravity-ui/icons";
+import {
+  MdAdminPanelSettings,
+  MdCheck,
+  MdChevronLeft,
+  MdChevronRight,
+  MdClose,
+  MdDeleteOutline,
+  MdEdit,
+  MdOpenInNew,
+} from "react-icons/md";
+import { useSession } from "@/lib/auth-client";
+import { useRole } from "@/components/providers/RoleProvider";
+import { ApiError, bookingsApi, facilitiesApi } from "@/lib/api";
+import { syncExpressAuthCookie } from "@/lib/express-auth-sync";
+import type {
+  Booking,
+  BookingStatus,
+  Facility,
+  PaginationMeta,
+} from "@/types/api";
+import { CustomerSummaryCards } from "@/components/dashboard/CustomerSummaryCards";
+import { CustomerActivityChart } from "@/components/dashboard/CustomerActivityChart";
+
+type DashboardTab =
+  | "my-bookings"
+  | "owner-bookings"
+  | "my-facilities"
+  | "admin-bookings"
+  | "admin-facilities";
+
+type StatusFilter = "all" | BookingStatus;
+
+const STATUS_FILTERS: Array<{ value: StatusFilter; label: string }> = [
+  { value: "all", label: "All" },
+  { value: "pending", label: "Pending" },
+  { value: "confirmed", label: "Confirmed" },
+  { value: "cancelled", label: "Cancelled" },
+];
+
+const STATUS_BADGE_CLASS: Record<BookingStatus, string> = {
+  pending: "badge-warning",
+  confirmed: "badge-success",
+  cancelled: "badge-error",
+};
+
+async function withAuthRetry<T>(request: () => Promise<T>): Promise<T> {
+  try {
+    return await request();
+  } catch (err) {
+    if (err instanceof ApiError && err.status === 401) {
+      const synced = await syncExpressAuthCookie();
+      if (synced) {
+        return await request();
+      }
+    }
+    throw err;
+  }
+}
+
+export function DashboardClient() {
+  const { data: session, isPending: isSessionPending } = useSession();
+  const { isAdmin } = useRole();
+
+  const [activeTab, setActiveTab] = useState<DashboardTab>("my-bookings");
+  const [statusFilter, setStatusFilter] = useState<StatusFilter>("all");
+  const [page, setPage] = useState(1);
+  const [refreshTick, setRefreshTick] = useState(0);
+
+  const [bookings, setBookings] = useState<Booking[]>([]);
+  const [pagination, setPagination] = useState<PaginationMeta | null>(null);
+  const [facilitiesList, setFacilitiesList] = useState<Facility[]>([]);
+  const [fetchError, setFetchError] = useState<string | null>(null);
+  const [loadedKey, setLoadedKey] = useState<string>("");
+
+  const [busyId, setBusyId] = useState<string | null>(null);
+  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
+
+  const user = session?.user;
+  const userEmail = user?.email ?? "";
+
+  const isBookingTab =
+    activeTab === "my-bookings" ||
+    activeTab === "owner-bookings" ||
+    activeTab === "admin-bookings";
+
+  const requestKey = userEmail
+    ? `${userEmail}|${activeTab}|${statusFilter}|${page}|${refreshTick}`
+    : "";
+  const isLoading = Boolean(requestKey) && loadedKey !== requestKey;
+
+  useEffect(() => {
+    if (!requestKey) return;
+
+    let cancelled = false;
+
+    const loadData = async () => {
+      try {
+        if (activeTab === "my-facilities") {
+          const response = await withAuthRetry(() =>
+            facilitiesApi.getMyFacilities(),
+          );
+          if (cancelled) return;
+          setFacilitiesList(response.data);
+          setPagination(null);
+          setFetchError(null);
+        } else if (activeTab === "admin-facilities") {
+          const response = await facilitiesApi.list({
+            sort: "newest",
+            page,
+            limit: 10,
+          });
+          if (cancelled) return;
+          setFacilitiesList(response.data);
+          setPagination(response.pagination);
+          setFetchError(null);
+        } else {
+          const params = {
+            status: statusFilter === "all" ? undefined : statusFilter,
+            page,
+            limit: 8,
+          };
+
+          const response = await withAuthRetry(() => {
+            if (activeTab === "my-bookings") {
+              return bookingsApi.getMyBookings(params);
+            }
+            if (activeTab === "owner-bookings") {
+              return bookingsApi.getOwnerBookings(params);
+            }
+            return bookingsApi.getAllAdmin(params);
+          });
+
+          if (cancelled) return;
+          setBookings(response.data);
+          setPagination(response.pagination);
+          setFetchError(null);
+        }
+      } catch (err) {
+        if (cancelled) return;
+        setFetchError(
+          err instanceof ApiError
+            ? err.message
+            : "Could not load dashboard data. Check that the API server is running.",
+        );
+      } finally {
+        if (!cancelled) {
+          setLoadedKey(requestKey);
+        }
+      }
+    };
+
+    void loadData();
+
+    return () => {
+      cancelled = true;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [requestKey]);
+
+  const handleTabChange = (nextTab: DashboardTab) => {
+    setActiveTab(nextTab);
+    setStatusFilter("all");
+    setPage(1);
+    setConfirmDeleteId(null);
+  };
+
+  const handleStatusFilterChange = (nextStatus: StatusFilter) => {
+    setStatusFilter(nextStatus);
+    setPage(1);
+  };
+
+  const handleUpdateBookingStatus = async (
+    bookingId: string,
+    status: "confirmed" | "cancelled",
+  ) => {
+    setBusyId(bookingId);
+    try {
+      await withAuthRetry(() => bookingsApi.updateStatus(bookingId, status));
+      toast.success(
+        status === "confirmed" ? "Booking confirmed." : "Booking cancelled.",
+      );
+      setRefreshTick((n) => n + 1);
+    } catch (err) {
+      toast.error(
+        err instanceof ApiError ? err.message : "Failed to update booking.",
+      );
+    } finally {
+      setBusyId(null);
+    }
+  };
+
+  const handleDeleteFacility = async (facilityId: string) => {
+    setBusyId(facilityId);
+    try {
+      await withAuthRetry(() => facilitiesApi.remove(facilityId));
+      toast.success("Facility deleted.");
+      setConfirmDeleteId(null);
+      setRefreshTick((n) => n + 1);
+    } catch (err) {
+      toast.error(
+        err instanceof ApiError ? err.message : "Failed to delete facility.",
+      );
+    } finally {
+      setBusyId(null);
+    }
+  };
+
+  if (isSessionPending) {
+    return (
+      <div className="space-y-4">
+        <div className="skeleton h-12 w-80 rounded-box" />
+        <div className="skeleton h-52 w-full rounded-box" />
+      </div>
+    );
+  }
+
+  // Logged out â€” no stats fetch, just the sign-in prompt
+  if (!user) {
+    return (
+      <div className="rounded-box border border-base-300 bg-base-100 p-10 text-center">
+        <h2 className="text-xl font-bold">Sign in to view your dashboard</h2>
+        <p className="mt-2 text-sm text-base-content/70">
+          Track your upcoming bookings, approve venue requests, and manage your
+          listed facilities.
+        </p>
+        <div className="mt-6 flex justify-center gap-3">
+          <Link href="/login" className="btn btn-primary btn-sm">
+            Sign In
+          </Link>
+          <Link href="/register" className="btn btn-outline btn-sm">
+            Create Account
+          </Link>
+        </div>
+      </div>
+    );
+  }
+
+  const tabButtonClass = (tab: DashboardTab) =>
+    activeTab === tab
+      ? "btn btn-sm border-0 bg-selected text-selected-content"
+      : "btn btn-sm border border-base-300 bg-base-100 text-base-content hover:border-primary";
+
+  return (
+    <div className="space-y-6">
+      {/* Customer KPIs + monthly activity â€” logged-in users only */}
+      <div className="grid gap-5 lg:grid-cols-2">
+        <div className="lg:col-span-2">
+          <CustomerSummaryCards />
+        </div>
+        <div className="lg:col-span-2">
+          <CustomerActivityChart />
+        </div>
+      </div>
+
+      {/* Admin Indicator Banner */}
+      {isAdmin && (
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-box border border-border-custom bg-hero px-4 py-3 text-sm text-hero-content1">
+          <span className="inline-flex items-center gap-2 font-semibold text-hero-content2">
+            <MdAdminPanelSettings className="h-5 w-5 text-primary" />
+            Admin Mode Active
+          </span>
+          <span className="text-xs">
+            You can confirm/cancel bookings and moderate facilities across the
+            entire platform.
+          </span>
+        </div>
+      )}
+
+      {/* Tab Navigation Bar */}
+      <div className="flex flex-wrap items-center justify-between gap-4 border-b border-base-300 pb-4">
+        <div className="flex flex-wrap gap-2">
+          <button
+            type="button"
+            onClick={() => handleTabChange("my-bookings")}
+            className={tabButtonClass("my-bookings")}
+          >
+            My Bookings
+          </button>
+          <button
+            type="button"
+            onClick={() => handleTabChange("owner-bookings")}
+            className={tabButtonClass("owner-bookings")}
+          >
+            Venue Requests
+          </button>
+          <button
+            type="button"
+            onClick={() => handleTabChange("my-facilities")}
+            className={tabButtonClass("my-facilities")}
+          >
+            My Facilities
+          </button>
+
+          {isAdmin && (
+            <>
+              <button
+                type="button"
+                onClick={() => handleTabChange("admin-bookings")}
+                className={tabButtonClass("admin-bookings")}
+              >
+                <MdAdminPanelSettings className="h-4 w-4" />
+                All Bookings
+              </button>
+              <button
+                type="button"
+                onClick={() => handleTabChange("admin-facilities")}
+                className={tabButtonClass("admin-facilities")}
+              >
+                <MdAdminPanelSettings className="h-4 w-4" />
+                All Venues
+              </button>
+            </>
+          )}
+        </div>
+
+        <Link
+          href="/facilities/new"
+          className="btn btn-sm gap-1.5 border-0 bg-button-special text-button-special-content hover:opacity-90"
+        >
+          <Plus className="h-4 w-4" />
+          List New Facility
+        </Link>
+      </div>
+
+      {/* Status Filter Strip for Booking Tabs */}
+      {isBookingTab && (
+        <div className="flex flex-wrap items-center gap-2">
+          <span className="text-xs font-semibold uppercase tracking-wider text-base-content/60">
+            Status:
+          </span>
+          {STATUS_FILTERS.map((filter) => (
+            <button
+              key={filter.value}
+              type="button"
+              onClick={() => handleStatusFilterChange(filter.value)}
+              className={
+                statusFilter === filter.value
+                  ? "btn btn-xs border-0 bg-primary text-primary-content"
+                  : "btn btn-xs border border-base-300 bg-base-200 text-base-content hover:border-primary"
+              }
+            >
+              {filter.label}
+            </button>
+          ))}
+        </div>
+      )}
+
+      {/* Error Alert */}
+      {fetchError && !isLoading && (
+        <div role="alert" className="alert alert-warning">
+          <span>{fetchError}</span>
+        </div>
+      )}
+
+      {/* Loading Skeleton */}
+      {isLoading && (
+        <div className="space-y-3">
+          {Array.from({ length: 3 }).map((_, idx) => (
+            <div
+              key={idx}
+              className="skeleton h-24 w-full rounded-box border border-base-300"
+            />
+          ))}
+        </div>
+      )}
+
+      {/* BOOKINGS TABS (My Bookings, Venue Requests, Admin All Bookings) */}
+      {!isLoading && !fetchError && isBookingTab && (
+        <>
+          {bookings.length === 0 ? (
+            <div className="rounded-box border border-base-300 bg-base-200 px-6 py-14 text-center">
+              <h3 className="text-lg font-semibold">
+                {activeTab === "my-bookings"
+                  ? "No bookings yet"
+                  : activeTab === "owner-bookings"
+                    ? "No incoming venue requests"
+                    : "No platform bookings match this filter"}
+              </h3>
+              <p className="mt-1 text-sm text-base-content/70">
+                {activeTab === "my-bookings"
+                  ? "Browse available sports venues and reserve your first slot."
+                  : activeTab === "owner-bookings"
+                    ? "When players book slots at your listed venues, requests will appear here."
+                    : "New booking requests across all venues will appear here for approval."}
+              </p>
+              {activeTab !== "admin-bookings" && (
+                <Link
+                  href={
+                    activeTab === "my-bookings"
+                      ? "/facilities"
+                      : "/facilities/new"
+                  }
+                  className="btn btn-primary btn-sm mt-5"
+                >
+                  {activeTab === "my-bookings"
+                    ? "Explore Facilities"
+                    : "List a Facility"}
+                </Link>
+              )}
+            </div>
+          ) : (
+            <div className="space-y-3">
+              {bookings.map((booking) => {
+                const isBusy = busyId === booking._id;
+                const canConfirm =
+                  (activeTab === "owner-bookings" ||
+                    activeTab === "admin-bookings") &&
+                  booking.status === "pending";
+                const canCancel = booking.status !== "cancelled";
+
+                return (
+                  <article
+                    key={booking._id}
+                    className="flex flex-col justify-between gap-4 rounded-box border border-base-300 bg-base-100 p-5 md:flex-row md:items-center"
+                  >
+                    <div className="space-y-2">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <Link
+                          href={`/facilities/${booking.facility_id}`}
+                          className="text-lg font-bold hover:text-primary"
+                        >
+                          {booking.facility_name}
+                        </Link>
+                        <span
+                          className={`badge badge-sm font-semibold capitalize ${STATUS_BADGE_CLASS[booking.status]}`}
+                        >
+                          {booking.status}
+                        </span>
+                      </div>
+
+                      <div className="flex flex-wrap items-center gap-x-5 gap-y-1 text-sm text-base-content/75">
+                        <span className="inline-flex items-center gap-1.5">
+                          <Calendar className="h-4 w-4 text-primary" />
+                          {booking.booking_date}
+                        </span>
+                        <span className="inline-flex items-center gap-1.5">
+                          <Clock className="h-4 w-4 text-primary" />
+                          {booking.time_slot} ({booking.hours} hr)
+                        </span>
+                        {activeTab !== "my-bookings" && (
+                          <span className="text-xs text-base-content/65">
+                            Player:{" "}
+                            <strong className="text-base-content">
+                              {booking.user_email}
+                            </strong>
+                          </span>
+                        )}
+                      </div>
+                    </div>
+
+                    <div className="flex flex-wrap items-center justify-between gap-4 border-t border-base-300 pt-3 md:border-t-0 md:pt-0">
+                      <div className="text-left md:text-right">
+                        <p className="text-xs text-base-content/60">Total</p>
+                        <p className="text-lg font-extrabold text-primary">
+                          à§³{booking.total_price.toLocaleString()}
+                        </p>
+                      </div>
+
+                      <div className="flex items-center gap-2">
+                        {canConfirm && (
+                          <button
+                            type="button"
+                            disabled={isBusy}
+                            onClick={() =>
+                              handleUpdateBookingStatus(
+                                booking._id,
+                                "confirmed",
+                              )
+                            }
+                            className="btn btn-success btn-sm gap-1"
+                          >
+                            {isBusy ? (
+                              <span className="loading loading-spinner loading-xs" />
+                            ) : (
+                              <MdCheck className="h-4 w-4" />
+                            )}
+                            Confirm
+                          </button>
+                        )}
+
+                        {canCancel && (
+                          <button
+                            type="button"
+                            disabled={isBusy}
+                            onClick={() =>
+                              handleUpdateBookingStatus(
+                                booking._id,
+                                "cancelled",
+                              )
+                            }
+                            className="btn btn-outline btn-error btn-sm gap-1"
+                          >
+                            {isBusy ? (
+                              <span className="loading loading-spinner loading-xs" />
+                            ) : (
+                              <MdClose className="h-4 w-4" />
+                            )}
+                            Cancel
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                  </article>
+                );
+              })}
+
+              {pagination && pagination.totalPages > 1 && (
+                <div className="flex items-center justify-between pt-3 text-sm">
+                  <span className="text-base-content/70">
+                    Page {pagination.page} of {pagination.totalPages} (
+                    {pagination.total} total)
+                  </span>
+                  <div className="join">
+                    <button
+                      type="button"
+                      disabled={page <= 1}
+                      onClick={() => setPage((p) => Math.max(1, p - 1))}
+                      className="btn btn-sm join-item border border-base-300 bg-base-100"
+                    >
+                      <MdChevronLeft className="h-4 w-4" />
+                      Prev
+                    </button>
+                    <button
+                      type="button"
+                      disabled={page >= pagination.totalPages}
+                      onClick={() =>
+                        setPage((p) => Math.min(pagination.totalPages, p + 1))
+                      }
+                      className="btn btn-sm join-item border border-base-300 bg-base-100"
+                    >
+                      Next
+                      <MdChevronRight className="h-4 w-4" />
+                    </button>
+                  </div>
+                </div>
+              )}
+            </div>
+          )}
+        </>
+      )}
+
+      {/* FACILITIES TABS (My Facilities & Admin All Venues) */}
+      {!isLoading && !fetchError && !isBookingTab && (
+        <>
+          {facilitiesList.length === 0 ? (
+            <div className="rounded-box border border-base-300 bg-base-200 px-6 py-14 text-center">
+              <h3 className="text-lg font-semibold">
+                {activeTab === "my-facilities"
+                  ? "You haven't listed any venues yet"
+                  : "No venues on the platform yet"}
+              </h3>
+              <p className="mt-1 text-sm text-base-content/70">
+                Publish a turf, court, pool, or arena to start accepting online
+                slot bookings.
+              </p>
+              <Link
+                href="/facilities/new"
+                className="btn btn-primary btn-sm mt-5"
+              >
+                List a Facility
+              </Link>
+            </div>
+          ) : (
+            <div className="space-y-4">
+              <div className="grid gap-5 md:grid-cols-2">
+                {facilitiesList.map((facility) => {
+                  const isBusy = busyId === facility._id;
+                  const isConfirming = confirmDeleteId === facility._id;
+
+                  return (
+                    <article
+                      key={facility._id}
+                      className="overflow-hidden rounded-box border border-base-300 bg-base-100"
+                    >
+                      <div className="grid sm:grid-cols-12">
+                        <div className="relative h-44 bg-base-200 sm:col-span-5 sm:h-full">
+                          <Image
+                            src={facility.image}
+                            alt={facility.name}
+                            fill
+                            sizes="(max-width: 640px) 100vw, 240px"
+                            className="object-cover"
+                          />
+                          <span className="badge badge-primary badge-xs absolute top-2.5 left-2.5 font-semibold">
+                            {facility.facility_type}
+                          </span>
+                        </div>
+
+                        <div className="flex flex-col justify-between gap-3 p-4 sm:col-span-7">
+                          <div>
+                            <h3 className="line-clamp-1 text-base font-bold">
+                              {facility.name}
+                            </h3>
+                            <p className="mt-1 flex items-center gap-1 text-xs text-base-content/70">
+                              <MapPin className="h-3.5 w-3.5 shrink-0 text-primary" />
+                              <span className="truncate">
+                                {facility.location}
+                              </span>
+                            </p>
+                            {activeTab === "admin-facilities" && (
+                              <p className="mt-1 truncate text-xs text-base-content/60">
+                                Owner: {facility.owner_email}
+                              </p>
+                            )}
+                            <div className="mt-2 flex flex-wrap gap-3 text-xs text-base-content/70">
+                              <span className="font-bold text-primary">
+                                à§³{facility.price_per_hour.toLocaleString()}/hr
+                              </span>
+                              <span className="inline-flex items-center gap-1">
+                                <Persons className="h-3.5 w-3.5" />
+                                {facility.capacity}
+                              </span>
+                              <span>{facility.booking_count} bookings</span>
+                            </div>
+                          </div>
+
+                          <div className="flex flex-wrap items-center gap-2 border-t border-base-300 pt-3">
+                            <Link
+                              href={`/facilities/${facility._id}`}
+                              className="btn btn-ghost btn-xs gap-1"
+                            >
+                              <MdOpenInNew className="h-3.5 w-3.5" />
+                              View
+                            </Link>
+                            <Link
+                              href={`/facilities/${facility._id}/edit`}
+                              className="btn btn-outline btn-xs gap-1 border-base-300"
+                            >
+                              <MdEdit className="h-3.5 w-3.5" />
+                              Edit
+                            </Link>
+
+                            {isConfirming ? (
+                              <div className="ml-auto flex items-center gap-1.5">
+                                <button
+                                  type="button"
+                                  disabled={isBusy}
+                                  onClick={() =>
+                                    handleDeleteFacility(facility._id)
+                                  }
+                                  className="btn btn-error btn-xs"
+                                >
+                                  {isBusy ? (
+                                    <span className="loading loading-spinner loading-xs" />
+                                  ) : (
+                                    "Confirm"
+                                  )}
+                                </button>
+                                <button
+                                  type="button"
+                                  disabled={isBusy}
+                                  onClick={() => setConfirmDeleteId(null)}
+                                  className="btn btn-ghost btn-xs"
+                                >
+                                  Cancel
+                                </button>
+                              </div>
+                            ) : (
+                              <button
+                                type="button"
+                                onClick={() => setConfirmDeleteId(facility._id)}
+                                className="btn btn-ghost btn-xs ml-auto gap-1 text-error"
+                              >
+                                <MdDeleteOutline className="h-4 w-4" />
+                                Delete
+                              </button>
+                            )}
+                          </div>
+                        </div>
+                      </div>
+                    </article>
+                  );
+                })}
+              </div>
+
+              {activeTab === "admin-facilities" &&
+                pagination &&
+                pagination.totalPages > 1 && (
+                  <div className="flex items-center justify-between pt-2 text-sm">
+                    <span className="text-base-content/70">
+                      Page {pagination.page} of {pagination.totalPages} (
+                      {pagination.total} venues)
+                    </span>
+                    <div className="join">
+                      <button
+                        type="button"
+                        disabled={page <= 1}
+                        onClick={() => setPage((p) => Math.max(1, p - 1))}
+                        className="btn btn-sm join-item border border-base-300 bg-base-100"
+                      >
+                        <MdChevronLeft className="h-4 w-4" />
+                        Prev
+                      </button>
+                      <button
+                        type="button"
+                        disabled={page >= pagination.totalPages}
+                        onClick={() =>
+                          setPage((p) => Math.min(pagination.totalPages, p + 1))
+                        }
+                        className="btn btn-sm join-item border border-base-300 bg-base-100"
+                      >
+                        Next
+                        <MdChevronRight className="h-4 w-4" />
+                      </button>
+                    </div>
+                  </div>
+                )}
+            </div>
+          )}
+        </>
+      )}
+    </div>
+  );
+}
+
+===== D:\PH\Full Stack\SportNest\sportnest-client\src\components\facilities\AdminOnlyGate.tsx =====
+"use client";
+
+import { useEffect, type ReactNode } from "react";
+import { useRouter } from "next/navigation";
+import { useRole } from "@/components/providers/RoleProvider";
+
+export function AdminOnlyGate({ children }: { children: ReactNode }) {
+  const router = useRouter();
+  const { isAdmin, isLoadingRole } = useRole();
+
+  useEffect(() => {
+    if (!isLoadingRole && !isAdmin) {
+      router.replace("/facilities");
+    }
+  }, [isAdmin, isLoadingRole, router]);
+
+  if (isLoadingRole) {
+    return (
+      <div className="space-y-4 rounded-box border border-base-300 bg-base-100 p-6">
+        <div className="skeleton h-8 w-56" />
+        <div className="skeleton h-12 w-full" />
+        <div className="skeleton h-12 w-full" />
+        <div className="skeleton h-32 w-full" />
+      </div>
+    );
+  }
+
+  if (!isAdmin) return null;
+
+  return <>{children}</>;
+}
+
+===== D:\PH\Full Stack\SportNest\sportnest-client\src\components\facilities\BookingPanel.tsx =====
+"use client";
+
+import { useEffect, useState } from "react";
+import Link from "next/link";
+import toast from "react-hot-toast";
+import { Calendar, CircleCheck, Clock } from "@gravity-ui/icons";
+import { useSession } from "@/lib/auth-client";
+import { ApiError, bookingsApi } from "@/lib/api";
+import { syncExpressAuthCookie } from "@/lib/express-auth-sync";
+import type { Facility } from "@/types/api";
+
+type BookingPanelProps = {
+  facility: Facility;
+};
+
+function getTodayDateString(): string {
+  const now = new Date();
+  const year = now.getFullYear();
+  const month = String(now.getMonth() + 1).padStart(2, "0");
+  const day = String(now.getDate()).padStart(2, "0");
+  return `${year}-${month}-${day}`;
+}
+
+function parseMinutes(rawTime: string): number | null {
+  const match = rawTime.trim().match(/^(\d{1,2}):(\d{2})(?:\s*(AM|PM))?$/i);
+  if (!match) return null;
+
+  let hours = Number(match[1]);
+  const minutes = Number(match[2]);
+  const period = match[3]?.toUpperCase();
+
+  if (period === "PM" && hours < 12) hours += 12;
+  if (period === "AM" && hours === 12) hours = 0;
+
+  return hours * 60 + minutes;
+}
+
+function estimateSlotHours(slot: string): number {
+  const parts = slot.split("-");
+  if (parts.length !== 2) return 1;
+
+  const start = parseMinutes(parts[0]);
+  const end = parseMinutes(parts[1]);
+
+  if (start === null || end === null || end <= start) return 1;
+  return Number(((end - start) / 60).toFixed(2));
+}
+
+export function BookingPanel({ facility }: BookingPanelProps) {
+  const { data: session, isPending: isSessionPending } = useSession();
+
+  const [today] = useState<string>(() => getTodayDateString());
+  const [bookingDate, setBookingDate] = useState<string>(() =>
+    getTodayDateString(),
+  );
+  const [bookedSlots, setBookedSlots] = useState<string[]>([]);
+  const [loadedDate, setLoadedDate] = useState<string | null>(null);
+  const [selectedSlot, setSelectedSlot] = useState<string>("");
+  const [isSubmitting, setIsSubmitting] = useState(false);
+  const [lastBookedSummary, setLastBookedSummary] = useState<{
+    date: string;
+    slot: string;
+    totalPrice: number;
+  } | null>(null);
+
+  const isLoadingSlots = loadedDate !== bookingDate;
+
+  useEffect(() => {
+    let cancelled = false;
+
+    bookingsApi
+      .getBookedSlots(facility._id, bookingDate)
+      .then((response) => {
+        if (cancelled) return;
+        setBookedSlots(response.data);
+        setLoadedDate(bookingDate);
+      })
+      .catch(() => {
+        if (cancelled) return;
+        setBookedSlots([]);
+        setLoadedDate(bookingDate);
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [facility._id, bookingDate]);
+
+  const user = session?.user;
+  const isOwner =
+    Boolean(user?.email) &&
+    user?.email.toLowerCase() === facility.owner_email.toLowerCase();
+
+  const estimatedHours = selectedSlot ? estimateSlotHours(selectedSlot) : 0;
+  const estimatedTotal = Math.round(estimatedHours * facility.price_per_hour);
+
+  const handleDateChange = (nextDate: string) => {
+    setBookingDate(nextDate);
+    setSelectedSlot("");
+    setLastBookedSummary(null);
+  };
+
+  const handleBookSlot = async () => {
+    if (!selectedSlot) {
+      toast.error("Select an available time slot first.");
+      return;
+    }
+
+    setIsSubmitting(true);
+
+    const submitBooking = () =>
+      bookingsApi.create({
+        facility_id: facility._id,
+        booking_date: bookingDate,
+        time_slot: selectedSlot,
+      });
+
+    try {
+      let response;
+      try {
+        response = await submitBooking();
+      } catch (err) {
+        if (err instanceof ApiError && err.status === 401) {
+          const resynced = await syncExpressAuthCookie();
+          if (resynced) {
+            response = await submitBooking();
+          } else {
+            throw err;
+          }
+        } else {
+          throw err;
+        }
+      }
+
+      toast.success("Booking submitted! Track it in your dashboard.");
+      setBookedSlots((prev) =>
+        prev.includes(selectedSlot) ? prev : [...prev, selectedSlot],
+      );
+      setLastBookedSummary({
+        date: response.data.booking_date,
+        slot: response.data.time_slot,
+        totalPrice: response.data.total_price,
+      });
+      setSelectedSlot("");
+    } catch (err) {
+      const message =
+        err instanceof ApiError
+          ? err.message
+          : "Could not complete booking. Please try again.";
+      toast.error(message);
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
+
+  return (
+    <aside className="rounded-box border border-base-300 bg-base-100 p-6 shadow-sm lg:sticky lg:top-24">
+      <div className="flex items-baseline justify-between border-b border-base-300 pb-4">
+        <div>
+          <span className="text-2xl font-extrabold text-primary">
+            à§³{facility.price_per_hour.toLocaleString()}
+          </span>
+          <span className="text-sm text-base-content/60"> / hour</span>
+        </div>
+        <span className="badge badge-outline badge-sm">
+          {facility.available_slots.length} slots/day
+        </span>
+      </div>
+
+      {/* Date Picker */}
+      <div className="mt-5">
+        <label className="mb-2 flex items-center gap-1.5 text-sm font-semibold">
+          <Calendar className="h-4 w-4 text-primary" />
+          Select Date
+        </label>
+        <input
+          type="date"
+          min={today}
+          value={bookingDate}
+          onChange={(e) => handleDateChange(e.target.value)}
+          className="input input-bordered w-full bg-base-100"
+        />
+      </div>
+
+      {/* Time Slots */}
+      <div className="mt-5">
+        <div className="mb-2 flex items-center justify-between">
+          <span className="flex items-center gap-1.5 text-sm font-semibold">
+            <Clock className="h-4 w-4 text-primary" />
+            Available Time Slots
+          </span>
+          {isLoadingSlots && (
+            <span className="loading loading-spinner loading-xs text-primary" />
+          )}
+        </div>
+
+        <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-1">
+          {facility.available_slots.map((slot) => {
+            const isBooked = bookedSlots.includes(slot);
+            const isSelected = selectedSlot === slot;
+
+            return (
+              <button
+                key={slot}
+                type="button"
+                disabled={isBooked || isLoadingSlots}
+                onClick={() => setSelectedSlot(slot)}
+                className={
+                  isBooked
+                    ? "btn btn-sm justify-between border border-base-300 bg-base-200 text-base-content/40 line-through"
+                    : isSelected
+                      ? "btn btn-sm justify-between border-0 bg-selected text-selected-content"
+                      : "btn btn-sm justify-between border border-base-300 bg-base-100 text-base-content hover:border-primary"
+                }
+              >
+                <span>{slot}</span>
+                <span className="text-xs font-medium">
+                  {isBooked ? "Booked" : isSelected ? "Selected" : "Open"}
+                </span>
+              </button>
+            );
+          })}
+        </div>
+      </div>
+
+      {/* Price Summary */}
+      {selectedSlot && (
+        <div className="mt-5 rounded-lg border border-base-300 bg-base-200 p-3.5 text-sm">
+          <div className="flex justify-between">
+            <span className="text-base-content/70">Date</span>
+            <span className="font-medium">{bookingDate}</span>
+          </div>
+          <div className="mt-1 flex justify-between">
+            <span className="text-base-content/70">Slot</span>
+            <span className="font-medium">{selectedSlot}</span>
+          </div>
+          <div className="mt-2 flex justify-between border-t border-base-300 pt-2 font-bold">
+            <span>Estimated Total ({estimatedHours} hr)</span>
+            <span className="text-primary">
+              à§³{estimatedTotal.toLocaleString()}
+            </span>
+          </div>
+        </div>
+      )}
+
+      {/* Action Area */}
+      <div className="mt-5">
+        {isSessionPending ? (
+          <div className="skeleton h-11 w-full rounded-btn" />
+        ) : !user ? (
+          <div className="space-y-2 text-center">
+            <Link href="/login" className="btn btn-primary w-full">
+              Sign In to Book This Slot
+            </Link>
+            <p className="text-xs text-base-content/60">
+              Need an account?{" "}
+              <Link href="/register" className="link link-primary">
+                Register free
+              </Link>
+            </p>
+          </div>
+        ) : isOwner ? (
+          <div className="space-y-3 rounded-lg border border-base-300 bg-base-200 p-4 text-sm">
+            <p className="font-medium">You manage this venue.</p>
+            <p className="text-xs text-base-content/70">
+              Manage incoming bookings or edit slots from your owner dashboard.
+            </p>
+            <Link href="/dashboard" className="btn btn-outline btn-sm w-full">
+              Open Dashboard
+            </Link>
+          </div>
+        ) : (
+          <button
+            type="button"
+            disabled={!selectedSlot || isSubmitting || isLoadingSlots}
+            onClick={handleBookSlot}
+            className="btn btn-primary w-full"
+          >
+            {isSubmitting ? (
+              <span className="loading loading-spinner loading-sm" />
+            ) : selectedSlot ? (
+              "Confirm Booking Request"
+            ) : (
+              "Select a Slot to Book"
+            )}
+          </button>
+        )}
+      </div>
+
+      {/* Confirmation Notice */}
+      {lastBookedSummary && (
+        <div
+          role="status"
+          className="mt-4 rounded-lg border border-success bg-base-200 p-3.5 text-sm"
+        >
+          <p className="flex items-center gap-1.5 font-semibold text-success">
+            <CircleCheck className="h-4 w-4 shrink-0" />
+            Booking Request Created
+          </p>
+          <p className="mt-1 text-xs text-base-content/80">
+            {lastBookedSummary.date} â€¢ {lastBookedSummary.slot} â€¢ à§³
+            {lastBookedSummary.totalPrice.toLocaleString()}
+          </p>
+          <Link
+            href="/dashboard"
+            className="link link-primary mt-2 inline-block text-xs font-semibold"
+          >
+            View in My Dashboard â†’
+          </Link>
+        </div>
+      )}
+    </aside>
+  );
+}
+
+===== D:\PH\Full Stack\SportNest\sportnest-client\src\components\facilities\FacilitiesList.tsx =====
+import Link from "next/link";
+import { MdChevronLeft, MdChevronRight } from "react-icons/md";
+import { facilitiesApi } from "@/lib/api";
+import { FacilityCard } from "@/components/facilities/FacilityCard";
+import {
+  FACILITY_TYPES,
+  type Facility,
+  type FacilitySort,
+  type FacilityType,
+  type PaginationMeta,
+} from "@/types/api";
+
+export type FacilitiesSearchParams = Promise<{
+  search?: string;
+  facility_type?: string;
+  min_price?: string;
+  max_price?: string;
+  sort?: string;
+  page?: string;
+}>;
+
+type FacilitiesListProps = {
+  searchParams: FacilitiesSearchParams;
+};
+
+export function FacilitiesListSkeleton() {
+  return (
+    <div className="space-y-6">
+      <div className="skeleton h-5 w-48" />
+      <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
+        {Array.from({ length: 6 }).map((_, index) => (
+          <div
+            key={index}
+            className="card overflow-hidden border border-base-300 bg-base-100"
+          >
+            <div className="skeleton aspect-16/10 w-full rounded-none" />
+            <div className="card-body gap-3 p-5">
+              <div className="skeleton h-5 w-2/3" />
+              <div className="skeleton h-4 w-1/2" />
+              <div className="skeleton h-10 w-full" />
+              <div className="flex items-center justify-between pt-2">
+                <div className="skeleton h-6 w-24" />
+                <div className="skeleton h-8 w-24" />
+              </div>
+            </div>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+function parseTypes(raw?: string): FacilityType[] | undefined {
+  if (!raw) return undefined;
+  const validSet = new Set<string>(FACILITY_TYPES);
+  const matched = raw
+    .split(",")
+    .map((item) => item.trim())
+    .filter((item): item is FacilityType => validSet.has(item));
+  return matched.length > 0 ? matched : undefined;
+}
+
+function parseSort(raw?: string): FacilitySort | undefined {
+  if (
+    raw === "newest" ||
+    raw === "popular" ||
+    raw === "price_asc" ||
+    raw === "price_desc"
+  ) {
+    return raw;
+  }
+  return undefined;
+}
+
+function parsePositiveNumber(raw?: string): number | undefined {
+  if (!raw) return undefined;
+  const parsed = Number(raw);
+  return Number.isFinite(parsed) && parsed >= 0 ? parsed : undefined;
+}
+
+function buildPageHref(
+  resolved: Awaited<FacilitiesSearchParams>,
+  targetPage: number,
+): string {
+  const params = new URLSearchParams();
+  if (resolved.search) params.set("search", resolved.search);
+  if (resolved.facility_type) {
+    params.set("facility_type", resolved.facility_type);
+  }
+  if (resolved.min_price) params.set("min_price", resolved.min_price);
+  if (resolved.max_price) params.set("max_price", resolved.max_price);
+  if (resolved.sort) params.set("sort", resolved.sort);
+  if (targetPage > 1) params.set("page", String(targetPage));
+
+  const query = params.toString();
+  return query ? `/facilities?${query}` : "/facilities";
+}
+
+export async function FacilitiesList({ searchParams }: FacilitiesListProps) {
+  const resolved = await searchParams;
+
+  const page = Math.max(1, parsePositiveNumber(resolved.page) ?? 1);
+  const limit = 9;
+
+  let facilities: Facility[] | null = null;
+  let pagination: PaginationMeta | null = null;
+
+  try {
+    const response = await facilitiesApi.list({
+      search: resolved.search?.trim() || undefined,
+      facility_type: parseTypes(resolved.facility_type),
+      min_price: parsePositiveNumber(resolved.min_price),
+      max_price: parsePositiveNumber(resolved.max_price),
+      sort: parseSort(resolved.sort),
+      page,
+      limit,
+    });
+
+    facilities = response.data;
+    pagination = response.pagination;
+  } catch {
+    facilities = null;
+  }
+
+  if (facilities === null || pagination === null) {
+    return (
+      <div role="alert" className="alert alert-warning">
+        <span>
+          Could not load facilities right now. Check that your SportNest Express
+          server is running on port 5006.
+        </span>
+      </div>
+    );
+  }
+
+  if (facilities.length === 0) {
+    return (
+      <div className="rounded-box border border-base-300 bg-base-200 px-6 py-14 text-center">
+        <h2 className="text-lg font-semibold">No matching venues found</h2>
+        <p className="mt-1 text-sm text-base-content/70">
+          Try widening your price range, clearing a sport filter, or searching a
+          different neighborhood.
+        </p>
+        <Link href="/facilities" className="btn btn-primary btn-sm mt-5">
+          Reset All Filters
+        </Link>
+      </div>
+    );
+  }
+
+  const startItem = (pagination.page - 1) * pagination.limit + 1;
+  const endItem = Math.min(
+    pagination.page * pagination.limit,
+    pagination.total,
+  );
+
+  return (
+    <div className="space-y-8">
+      <div className="flex flex-wrap items-center justify-between gap-2 text-sm text-base-content/70">
+        <p>
+          Showing{" "}
+          <span className="font-semibold text-base-content">
+            {startItem}â€“{endItem}
+          </span>{" "}
+          of{" "}
+          <span className="font-semibold text-base-content">
+            {pagination.total}
+          </span>{" "}
+          venues
+        </p>
+        <p>
+          Page {pagination.page} of {Math.max(1, pagination.totalPages)}
+        </p>
+      </div>
+
+      <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
+        {facilities.map((facility) => (
+          <FacilityCard key={facility._id} facility={facility} />
+        ))}
+      </div>
+
+      {pagination.totalPages > 1 && (
+        <nav
+          aria-label="Pagination"
+          className="flex items-center justify-center pt-2"
+        >
+          <div className="join">
+            {pagination.page > 1 ? (
+              <Link
+                href={buildPageHref(resolved, pagination.page - 1)}
+                className="btn btn-sm join-item border border-base-300 bg-base-100"
+              >
+                <MdChevronLeft className="h-4 w-4" />
+                Prev
+              </Link>
+            ) : (
+              <button
+                type="button"
+                disabled
+                className="btn btn-sm join-item border border-base-300 bg-base-100"
+              >
+                <MdChevronLeft className="h-4 w-4" />
+                Prev
+              </button>
+            )}
+
+            {Array.from(
+              { length: pagination.totalPages },
+              (_, idx) => idx + 1,
+            ).map((pageNum) => (
+              <Link
+                key={pageNum}
+                href={buildPageHref(resolved, pageNum)}
+                className={
+                  pageNum === pagination.page
+                    ? "btn btn-sm join-item border-0 bg-selected text-selected-content"
+                    : "btn btn-sm join-item border border-base-300 bg-base-100"
+                }
+              >
+                {pageNum}
+              </Link>
+            ))}
+
+            {pagination.page < pagination.totalPages ? (
+              <Link
+                href={buildPageHref(resolved, pagination.page + 1)}
+                className="btn btn-sm join-item border border-base-300 bg-base-100"
+              >
+                Next
+                <MdChevronRight className="h-4 w-4" />
+              </Link>
+            ) : (
+              <button
+                type="button"
+                disabled
+                className="btn btn-sm join-item border border-base-300 bg-base-100"
+              >
+                Next
+                <MdChevronRight className="h-4 w-4" />
+              </button>
+            )}
+          </div>
+        </nav>
+      )}
+    </div>
+  );
+}
+
+===== D:\PH\Full Stack\SportNest\sportnest-client\src\components\facilities\FacilityCard.tsx =====
+import Image from "next/image";
+import Link from "next/link";
+import { Calendar, MapPin, Persons } from "@gravity-ui/icons";
+import type { Facility } from "@/types/api";
+
+type FacilityCardProps = {
+  facility: Facility;
+};
+
+export function FacilityCard({ facility }: FacilityCardProps) {
+  return (
+    <article className="card overflow-hidden border border-base-300 bg-base-100 shadow-sm transition-all duration-200 hover:-translate-y-0.5 hover:shadow-md">
+      <figure className="relative aspect-16/10 w-full bg-base-200">
+        <Image
+          src={facility.image}
+          alt={facility.name}
+          fill
+          sizes="(max-width: 768px) 100vw, (max-width: 1200px) 50vw, 33vw"
+          className="object-cover"
+        />
+        <span className="badge badge-primary badge-sm absolute top-3 left-3 shadow">
+          {facility.facility_type}
+        </span>
+      </figure>
+
+      <div className="card-body gap-3 p-5">
+        <div>
+          <h3 className="card-title line-clamp-1 text-lg">{facility.name}</h3>
+          <p className="mt-1 flex items-center gap-1.5 text-sm text-base-content/70">
+            <MapPin className="h-4 w-4 shrink-0 text-primary" />
+            <span className="truncate">{facility.location}</span>
+          </p>
+        </div>
+
+        <p className="line-clamp-2 text-sm text-base-content/70">
+          {facility.description}
+        </p>
+
+        <div className="flex flex-wrap items-center gap-3 text-xs text-base-content/65">
+          <span className="inline-flex items-center gap-1">
+            <Persons className="h-3.5 w-3.5" />
+            Up to {facility.capacity}
+          </span>
+          <span className="inline-flex items-center gap-1">
+            <Calendar className="h-3.5 w-3.5" />
+            {facility.available_slots.length} daily slots
+          </span>
+        </div>
+
+        <div className="divider my-0" />
+
+        <div className="card-actions items-center justify-between">
+          <div>
+            <span className="text-lg font-bold text-primary">
+              à§³{facility.price_per_hour.toLocaleString()}
+            </span>
+            <span className="text-xs text-base-content/60"> / hour</span>
+          </div>
+
+          <Link
+            href={`/facilities/${facility._id}`}
+            className="btn btn-primary btn-sm"
+          >
+            View &amp; Book
+          </Link>
+        </div>
+      </div>
+    </article>
+  );
+}
+
+===== D:\PH\Full Stack\SportNest\sportnest-client\src\components\facilities\FacilityFilters.tsx =====
+"use client";
+
+import { useState, type FormEvent } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
+import { Magnifier } from "@gravity-ui/icons";
+import { MdClose, MdTune } from "react-icons/md";
+import {
+  FACILITY_TYPES,
+  type FacilitySort,
+  type FacilityType,
+} from "@/types/api";
+
+const SORT_OPTIONS: Array<{ value: FacilitySort; label: string }> = [
+  { value: "newest", label: "Newest First" },
+  { value: "popular", label: "Most Popular" },
+  { value: "price_asc", label: "Price: Low to High" },
+  { value: "price_desc", label: "Price: High to Low" },
+];
+
+function parseFacilityTypes(raw: string | null): FacilityType[] {
+  if (!raw) return [];
+  const validSet = new Set<string>(FACILITY_TYPES);
+  return raw
+    .split(",")
+    .map((item) => item.trim())
+    .filter((item): item is FacilityType => validSet.has(item));
+}
+
+function parseSort(raw: string | null): FacilitySort {
+  if (
+    raw === "newest" ||
+    raw === "popular" ||
+    raw === "price_asc" ||
+    raw === "price_desc"
+  ) {
+    return raw;
+  }
+  return "newest";
+}
+
+type FiltersFormProps = {
+  initialSearch: string;
+  initialTypes: FacilityType[];
+  initialMinPrice: string;
+  initialMaxPrice: string;
+  initialSort: FacilitySort;
+};
+
+function FiltersForm({
+  initialSearch,
+  initialTypes,
+  initialMinPrice,
+  initialMaxPrice,
+  initialSort,
+}: FiltersFormProps) {
+  const router = useRouter();
+
+  const [search, setSearch] = useState(initialSearch);
+  const [selectedTypes, setSelectedTypes] =
+    useState<FacilityType[]>(initialTypes);
+  const [minPrice, setMinPrice] = useState(initialMinPrice);
+  const [maxPrice, setMaxPrice] = useState(initialMaxPrice);
+  const [sort, setSort] = useState<FacilitySort>(initialSort);
+
+  const pushParams = (overrides?: {
+    search?: string;
+    types?: FacilityType[];
+    minPrice?: string;
+    maxPrice?: string;
+    sort?: FacilitySort;
+  }) => {
+    const nextSearch = (overrides?.search ?? search).trim();
+    const nextTypes = overrides?.types ?? selectedTypes;
+    const nextMin = (overrides?.minPrice ?? minPrice).trim();
+    const nextMax = (overrides?.maxPrice ?? maxPrice).trim();
+    const nextSort = overrides?.sort ?? sort;
+
+    const params = new URLSearchParams();
+    if (nextSearch) params.set("search", nextSearch);
+    if (nextTypes.length > 0) params.set("facility_type", nextTypes.join(","));
+    if (nextMin) params.set("min_price", nextMin);
+    if (nextMax) params.set("max_price", nextMax);
+    if (nextSort && nextSort !== "newest") params.set("sort", nextSort);
+
+    const query = params.toString();
+    router.push(query ? `/facilities?${query}` : "/facilities");
+  };
+
+  const handleSubmit = (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    pushParams();
+  };
+
+  const toggleType = (type: FacilityType) => {
+    const nextTypes = selectedTypes.includes(type)
+      ? selectedTypes.filter((item) => item !== type)
+      : [...selectedTypes, type];
+
+    setSelectedTypes(nextTypes);
+    pushParams({ types: nextTypes });
+  };
+
+  const handleSortChange = (nextSort: FacilitySort) => {
+    setSort(nextSort);
+    pushParams({ sort: nextSort });
+  };
+
+  const handleReset = () => {
+    setSearch("");
+    setSelectedTypes([]);
+    setMinPrice("");
+    setMaxPrice("");
+    setSort("newest");
+    router.push("/facilities");
+  };
+
+  const hasActiveFilters = Boolean(
+    search.trim() ||
+    selectedTypes.length > 0 ||
+    minPrice.trim() ||
+    maxPrice.trim() ||
+    sort !== "newest",
+  );
+
+  return (
+    <div className="rounded-box border border-base-300 bg-base-100 p-4 sm:p-5">
+      <form onSubmit={handleSubmit} className="space-y-4">
+        {/* Top Row: Search + Price Range + Sort + Apply */}
+        <div className="grid gap-3 md:grid-cols-12">
+          <label className="input input-bordered flex w-full items-center gap-2 bg-base-100 md:col-span-5">
+            <Magnifier className="h-4 w-4 shrink-0 text-base-content/50" />
+            <input
+              type="text"
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              placeholder="Search venue name or area..."
+              aria-label="Search facilities"
+              className="w-full"
+            />
+          </label>
+
+          <input
+            type="number"
+            min={0}
+            value={minPrice}
+            onChange={(e) => setMinPrice(e.target.value)}
+            placeholder="Min à§³/hr"
+            aria-label="Minimum hourly price"
+            className="input input-bordered w-full bg-base-100 md:col-span-2"
+          />
+
+          <input
+            type="number"
+            min={0}
+            value={maxPrice}
+            onChange={(e) => setMaxPrice(e.target.value)}
+            placeholder="Max à§³/hr"
+            aria-label="Maximum hourly price"
+            className="input input-bordered w-full bg-base-100 md:col-span-2"
+          />
+
+          <select
+            value={sort}
+            onChange={(e) => handleSortChange(e.target.value as FacilitySort)}
+            aria-label="Sort facilities"
+            className="select select-bordered w-full bg-base-100 md:col-span-2"
+          >
+            {SORT_OPTIONS.map((option) => (
+              <option key={option.value} value={option.value}>
+                {option.label}
+              </option>
+            ))}
+          </select>
+
+          <button
+            type="submit"
+            className="btn btn-primary w-full md:col-span-1"
+          >
+            Go
+          </button>
+        </div>
+
+        {/* Sport Type Chips */}
+        <div className="flex flex-wrap items-center gap-2 border-t border-base-300 pt-3">
+          <span className="inline-flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-base-content/60">
+            <MdTune className="h-4 w-4" />
+            Sports:
+          </span>
+
+          {FACILITY_TYPES.map((type) => {
+            const active = selectedTypes.includes(type);
+            return (
+              <button
+                key={type}
+                type="button"
+                onClick={() => toggleType(type)}
+                className={
+                  active
+                    ? "btn btn-xs border-0 bg-selected text-selected-content"
+                    : "btn btn-xs border border-base-300 bg-base-200 text-base-content hover:border-primary"
+                }
+              >
+                {type}
+              </button>
+            );
+          })}
+
+          {hasActiveFilters && (
+            <button
+              type="button"
+              onClick={handleReset}
+              className="btn btn-ghost btn-xs ml-auto gap-1 text-error"
+            >
+              <MdClose className="h-3.5 w-3.5" />
+              Clear all
+            </button>
+          )}
+        </div>
+      </form>
+    </div>
+  );
+}
+
+export function FacilityFilters() {
+  const searchParams = useSearchParams();
+  const key = searchParams.toString();
+
+  return (
+    <FiltersForm
+      key={key}
+      initialSearch={searchParams.get("search") ?? ""}
+      initialTypes={parseFacilityTypes(searchParams.get("facility_type"))}
+      initialMinPrice={searchParams.get("min_price") ?? ""}
+      initialMaxPrice={searchParams.get("max_price") ?? ""}
+      initialSort={parseSort(searchParams.get("sort"))}
+    />
+  );
+}
+
+===== D:\PH\Full Stack\SportNest\sportnest-client\src\components\facilities\FacilityForm.tsx =====
+"use client";
+
+import { useState } from "react";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { useForm } from "react-hook-form";
+import { zodResolver } from "@hookform/resolvers/zod";
+import { z } from "zod";
+import toast from "react-hot-toast";
+import { Clock, Plus } from "@gravity-ui/icons";
+import { MdClose, MdVerified } from "react-icons/md";
+import { useSession } from "@/lib/auth-client";
+import { useRole } from "@/components/providers/RoleProvider";
+import { ApiError, facilitiesApi } from "@/lib/api";
+import { syncExpressAuthCookie } from "@/lib/express-auth-sync";
+import {
+  FACILITY_AMENITIES,
+  FACILITY_TYPES,
+  type CreateFacilityPayload,
+  type Facility,
+  type FacilityAmenity,
+} from "@/types/api";
+import { ImageUploader } from "@/components/facilities/ImageUploader";
+
+const TIME_SLOT_REGEX = /^(\d{2}):(\d{2})\s*-\s*(\d{2}):(\d{2})$/;
+
+const PRESET_SLOTS = [
+  "06:00 - 07:00",
+  "07:00 - 08:00",
+  "08:00 - 09:00",
+  "16:00 - 17:00",
+  "17:00 - 18:00",
+  "18:00 - 19:00",
+  "19:00 - 20:00",
+  "20:00 - 21:00",
+  "21:00 - 22:00",
+];
+
+const DEFAULT_SELECTED_SLOTS = [
+  "07:00 - 08:00",
+  "17:00 - 18:00",
+  "19:00 - 20:00",
+];
+
+const facilitySchema = z.object({
+  name: z
+    .string()
+    .trim()
+    .min(3, "Facility name must be at least 3 characters.")
+    .max(100, "Facility name is too long."),
+  facility_type: z.enum(FACILITY_TYPES, {
+    message: "Select a valid sport type.",
+  }),
+  location: z
+    .string()
+    .trim()
+    .min(3, "Location must be at least 3 characters.")
+    .max(150, "Location is too long."),
+  price_per_hour: z
+    .number({ message: "Enter a valid hourly price." })
+    .min(100, "Hourly price must be at least à§³100.")
+    .max(100000, "Hourly price seems too high."),
+  capacity: z
+    .number({ message: "Enter a valid player capacity." })
+    .int("Capacity must be a whole number.")
+    .min(1, "Capacity must be at least 1.")
+    .max(500, "Capacity cannot exceed 500."),
+  description: z
+    .string()
+    .trim()
+    .min(10, "Description must be at least 10 characters.")
+    .max(2000, "Description cannot exceed 2000 characters."),
+});
+
+type FacilityFormValues = z.infer<typeof facilitySchema>;
+
+type FacilityFormProps = {
+  mode: "create" | "edit";
+  initialFacility?: Facility;
+};
+
+export function FacilityForm({ mode, initialFacility }: FacilityFormProps) {
+  const router = useRouter();
+  const { data: session, isPending: isSessionPending } = useSession();
+  const { isAdmin } = useRole();
+
+  const [coverUrl, setCoverUrl] = useState(initialFacility?.image ?? "");
+  const [galleryUrls, setGalleryUrls] = useState<string[]>(() => {
+    if (!initialFacility?.images) return [];
+    return initialFacility.images.filter(
+      (url) => url !== initialFacility.image,
+    );
+  });
+
+  const [amenities, setAmenities] = useState<FacilityAmenity[]>(
+    initialFacility?.amenities ?? [],
+  );
+
+  const [slots, setSlots] = useState<string[]>(
+    initialFacility?.available_slots?.length
+      ? initialFacility.available_slots
+      : DEFAULT_SELECTED_SLOTS,
+  );
+  const [customSlot, setCustomSlot] = useState("");
+  const [slotError, setSlotError] = useState("");
+
+  const user = session?.user;
+
+  const {
+    register,
+    handleSubmit,
+    formState: { errors, isSubmitting },
+  } = useForm<FacilityFormValues>({
+    resolver: zodResolver(facilitySchema),
+    defaultValues: initialFacility
+      ? {
+          name: initialFacility.name,
+          facility_type: initialFacility.facility_type,
+          location: initialFacility.location,
+          price_per_hour: initialFacility.price_per_hour,
+          capacity: initialFacility.capacity,
+          description: initialFacility.description,
+        }
+      : {
+          facility_type: "Football Turf",
+          price_per_hour: 1500,
+          capacity: 14,
+        },
+  });
+
+  if (isSessionPending) {
+    return (
+      <div className="space-y-4 rounded-box border border-base-300 bg-base-100 p-6">
+        <div className="skeleton h-8 w-56" />
+        <div className="skeleton h-12 w-full" />
+        <div className="skeleton h-12 w-full" />
+        <div className="skeleton h-32 w-full" />
+      </div>
+    );
+  }
+
+  if (!user) {
+    return (
+      <div className="rounded-box border border-base-300 bg-base-100 p-8 text-center">
+        <h2 className="text-xl font-bold">Sign in required</h2>
+        <p className="mt-2 text-sm text-base-content/70">
+          Sign in as an admin to manage sports facilities.
+        </p>
+        <div className="mt-6 flex justify-center gap-3">
+          <Link href="/login" className="btn btn-primary btn-sm">
+            Sign In
+          </Link>
+        </div>
+      </div>
+    );
+  }
+
+  if (!isAdmin) {
+    return (
+      <div className="rounded-box border border-base-300 bg-base-100 p-8 text-center">
+        <h2 className="text-xl font-bold">Admin access required</h2>
+        <p className="mt-2 text-sm text-base-content/70">
+          Only platform admins can create or edit sports facilities. If you
+          believe this is a mistake, contact SportNest support.
+        </p>
+        <Link href="/facilities" className="btn btn-primary btn-sm mt-5">
+          Browse Facilities
+        </Link>
+      </div>
+    );
+  }
+
+  const toggleAmenity = (amenity: FacilityAmenity) => {
+    setAmenities((prev) =>
+      prev.includes(amenity)
+        ? prev.filter((item) => item !== amenity)
+        : [...prev, amenity],
+    );
+  };
+
+  const togglePresetSlot = (slot: string) => {
+    setSlotError("");
+    setSlots((prev) =>
+      prev.includes(slot)
+        ? prev.filter((item) => item !== slot)
+        : [...prev, slot],
+    );
+  };
+
+  const handleAddCustomSlot = () => {
+    const trimmed = customSlot.trim();
+    if (!trimmed) return;
+
+    const match = TIME_SLOT_REGEX.exec(trimmed);
+    if (!match) {
+      toast.error('Use 24-hour "HH:MM - HH:MM" format (e.g. 21:00 - 22:30).');
+      return;
+    }
+
+    const normalized = `${match[1]}:${match[2]} - ${match[3]}:${match[4]}`;
+    if (slots.includes(normalized)) {
+      toast.error("That time slot is already added.");
+      return;
+    }
+
+    setSlots((prev) => [...prev, normalized]);
+    setCustomSlot("");
+    setSlotError("");
+  };
+
+  const handleRemoveSlot = (slot: string) => {
+    setSlots((prev) => prev.filter((item) => item !== slot));
+  };
+
+  const onSubmit = async (values: FacilityFormValues) => {
+    if (!coverUrl) {
+      toast.error("Upload a cover image before publishing.");
+      return;
+    }
+
+    if (slots.length === 0) {
+      setSlotError("Select or add at least one daily time slot.");
+      return;
+    }
+
+    const combinedImages = Array.from(
+      new Set([coverUrl, ...galleryUrls]),
+    ).slice(0, 6);
+
+    const payload: CreateFacilityPayload = {
+      ...values,
+      image: coverUrl,
+      images: combinedImages,
+      amenities,
+      available_slots: slots,
+    };
+
+    const runMutation = () => {
+      if (mode === "edit" && initialFacility) {
+        return facilitiesApi.update(initialFacility._id, payload);
+      }
+      return facilitiesApi.create(payload);
+    };
+
+    try {
+      let response;
+      try {
+        response = await runMutation();
+      } catch (err) {
+        if (err instanceof ApiError && err.status === 401) {
+          const resynced = await syncExpressAuthCookie();
+          if (resynced) {
+            response = await runMutation();
+          } else {
+            throw err;
+          }
+        } else {
+          throw err;
+        }
+      }
+
+      toast.success(
+        mode === "edit"
+          ? "Facility updated successfully!"
+          : "Facility listed on SportNest!",
+      );
+
+      router.push(`/facilities/${response.data._id}`);
+      router.refresh();
+    } catch (err) {
+      const message =
+        err instanceof ApiError
+          ? err.message
+          : "Could not save facility. Please try again.";
+      toast.error(message);
+    }
+  };
+
+  return (
+    <form
+      onSubmit={handleSubmit(onSubmit)}
+      className="space-y-6 rounded-box border border-base-300 bg-base-100 p-6 sm:p-8"
+    >
+      <div className="grid gap-5 md:grid-cols-2">
+        <fieldset className="fieldset">
+          <legend className="fieldset-legend">Facility Name</legend>
+          <input
+            type="text"
+            placeholder="e.g. Banani Floodlight Arena"
+            className="input input-bordered w-full bg-base-100"
+            {...register("name")}
+          />
+          {errors.name && (
+            <p className="mt-1 text-xs text-error">{errors.name.message}</p>
+          )}
+        </fieldset>
+
+        <fieldset className="fieldset">
+          <legend className="fieldset-legend">Sport Category</legend>
+          <select
+            className="select select-bordered w-full bg-base-100"
+            {...register("facility_type")}
+          >
+            {FACILITY_TYPES.map((type) => (
+              <option key={type} value={type}>
+                {type}
+              </option>
+            ))}
+          </select>
+          {errors.facility_type && (
+            <p className="mt-1 text-xs text-error">
+              {errors.facility_type.message}
+            </p>
+          )}
+        </fieldset>
+
+        <fieldset className="fieldset">
+          <legend className="fieldset-legend">Location / Address</legend>
+          <input
+            type="text"
+            placeholder="e.g. Road 11, Banani, Dhaka"
+            className="input input-bordered w-full bg-base-100"
+            {...register("location")}
+          />
+          {errors.location && (
+            <p className="mt-1 text-xs text-error">{errors.location.message}</p>
+          )}
+        </fieldset>
+
+        <fieldset className="fieldset">
+          <legend className="fieldset-legend">Hourly Rate (à§³ BDT)</legend>
+          <input
+            type="number"
+            min={100}
+            step={50}
+            className="input input-bordered w-full bg-base-100"
+            {...register("price_per_hour", { valueAsNumber: true })}
+          />
+          {errors.price_per_hour && (
+            <p className="mt-1 text-xs text-error">
+              {errors.price_per_hour.message}
+            </p>
+          )}
+        </fieldset>
+
+        <fieldset className="fieldset">
+          <legend className="fieldset-legend">Max Player Capacity</legend>
+          <input
+            type="number"
+            min={1}
+            step={1}
+            className="input input-bordered w-full bg-base-100"
+            {...register("capacity", { valueAsNumber: true })}
+          />
+          {errors.capacity && (
+            <p className="mt-1 text-xs text-error">{errors.capacity.message}</p>
+          )}
+        </fieldset>
+      </div>
+
+      <fieldset className="fieldset">
+        <legend className="fieldset-legend">
+          Venue Photos (Cover + Gallery)
+        </legend>
+        <ImageUploader
+          coverUrl={coverUrl}
+          galleryUrls={galleryUrls}
+          onChange={({ coverUrl: nextCover, galleryUrls: nextGallery }) => {
+            setCoverUrl(nextCover);
+            setGalleryUrls(nextGallery);
+          }}
+          maxGallery={5}
+        />
+        <p className="mt-2 text-xs text-base-content/60">
+          The cover photo is shown on cards and search results. Gallery photos
+          appear in the venue carousel.
+        </p>
+      </fieldset>
+
+      <fieldset className="fieldset">
+        <legend className="fieldset-legend">Venue Description</legend>
+        <textarea
+          rows={4}
+          placeholder="Describe turf surface, lighting, parking, locker rooms, and rules..."
+          className="textarea textarea-bordered w-full bg-base-100"
+          {...register("description")}
+        />
+        {errors.description && (
+          <p className="mt-1 text-xs text-error">
+            {errors.description.message}
+          </p>
+        )}
+      </fieldset>
+
+      <div className="space-y-3 rounded-box border border-base-300 bg-base-200 p-4">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <span className="flex items-center gap-1.5 text-sm font-semibold">
+            <MdVerified className="h-4 w-4 text-primary" />
+            Venue Amenities ({amenities.length} selected)
+          </span>
+          <span className="text-xs text-base-content/60">
+            Select features available at this venue
+          </span>
+        </div>
+
+        <div className="flex flex-wrap gap-2">
+          {FACILITY_AMENITIES.map((amenity) => {
+            const active = amenities.includes(amenity);
+            return (
+              <button
+                key={amenity}
+                type="button"
+                onClick={() => toggleAmenity(amenity)}
+                className={
+                  active
+                    ? "btn btn-xs border-0 bg-selected text-selected-content"
+                    : "btn btn-xs border border-base-300 bg-base-100 text-base-content hover:border-primary"
+                }
+              >
+                {amenity}
+              </button>
+            );
+          })}
+        </div>
+      </div>
+
+      <div className="space-y-3 rounded-box border border-base-300 bg-base-200 p-4">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <span className="flex items-center gap-1.5 text-sm font-semibold">
+            <Clock className="h-4 w-4 text-primary" />
+            Daily Available Slots ({slots.length} selected)
+          </span>
+          <span className="text-xs text-base-content/60">
+            24-hour format (HH:MM - HH:MM)
+          </span>
+        </div>
+
+        <div className="flex flex-wrap gap-2">
+          {PRESET_SLOTS.map((slot) => {
+            const active = slots.includes(slot);
+            return (
+              <button
+                key={slot}
+                type="button"
+                onClick={() => togglePresetSlot(slot)}
+                className={
+                  active
+                    ? "btn btn-xs border-0 bg-selected text-selected-content"
+                    : "btn btn-xs border border-base-300 bg-base-100 text-base-content hover:border-primary"
+                }
+              >
+                {slot}
+              </button>
+            );
+          })}
+        </div>
+
+        <div className="flex flex-col gap-2 pt-2 sm:flex-row">
+          <input
+            type="text"
+            value={customSlot}
+            onChange={(e) => setCustomSlot(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === "Enter") {
+                e.preventDefault();
+                handleAddCustomSlot();
+              }
+            }}
+            placeholder="Custom 24h slot (e.g. 21:30 - 23:00)"
+            className="input input-bordered input-sm flex-1 bg-base-100"
+          />
+          <button
+            type="button"
+            onClick={handleAddCustomSlot}
+            className="btn btn-outline btn-sm gap-1"
+          >
+            <Plus className="h-3.5 w-3.5" />
+            Add Slot
+          </button>
+        </div>
+
+        {slots.length > 0 && (
+          <div className="flex flex-wrap gap-2 border-t border-base-300 pt-3">
+            {slots.map((slot) => (
+              <span
+                key={slot}
+                className="badge badge-md gap-1.5 border border-base-300 bg-base-100 py-3 text-base-content"
+              >
+                {slot}
+                <button
+                  type="button"
+                  onClick={() => handleRemoveSlot(slot)}
+                  aria-label={`Remove ${slot}`}
+                  className="text-base-content/60 hover:text-error"
+                >
+                  <MdClose className="h-3.5 w-3.5" />
+                </button>
+              </span>
+            ))}
+          </div>
+        )}
+
+        {slotError && <p className="text-xs text-error">{slotError}</p>}
+      </div>
+
+      <div className="flex flex-wrap items-center justify-end gap-3 border-t border-base-300 pt-5">
+        <Link href="/admin" className="btn btn-ghost btn-sm">
+          Cancel
+        </Link>
+        <button
+          type="submit"
+          disabled={isSubmitting}
+          className="btn btn-primary"
+        >
+          {isSubmitting ? (
+            <span className="loading loading-spinner loading-sm" />
+          ) : mode === "edit" ? (
+            "Save Changes"
+          ) : (
+            "Publish Facility"
+          )}
+        </button>
+      </div>
+    </form>
+  );
+}
+
+===== D:\PH\Full Stack\SportNest\sportnest-client\src\components\facilities\FacilityGallery.tsx =====
+"use client";
+
+import { useState } from "react";
+import Image from "next/image";
+import { MdChevronLeft, MdChevronRight } from "react-icons/md";
+import type { FacilityType } from "@/types/api";
+
+type FacilityGalleryProps = {
+  name: string;
+  facilityType: FacilityType;
+  coverImage: string;
+  images?: string[];
+};
+
+export function FacilityGallery({
+  name,
+  facilityType,
+  coverImage,
+  images,
+}: FacilityGalleryProps) {
+  const gallery =
+    images && images.length > 0
+      ? Array.from(new Set([coverImage, ...images]))
+      : [coverImage];
+
+  const [activeIndex, setActiveIndex] = useState(0);
+  const currentImage = gallery[activeIndex] ?? coverImage;
+  const hasMultiple = gallery.length > 1;
+
+  const handlePrev = () => {
+    setActiveIndex((prev) => (prev === 0 ? gallery.length - 1 : prev - 1));
+  };
+
+  const handleNext = () => {
+    setActiveIndex((prev) => (prev === gallery.length - 1 ? 0 : prev + 1));
+  };
+
+  return (
+    <div className="space-y-3">
+      {/* Main Image Frame */}
+      <div className="relative aspect-16/9 w-full overflow-hidden rounded-box border border-base-300 bg-base-200">
+        <Image
+          src={currentImage}
+          alt={`${name} â€” photo ${activeIndex + 1}`}
+          fill
+          priority
+          sizes="(max-width: 1024px) 100vw, 66vw"
+          className="object-cover"
+        />
+
+        <span className="badge badge-primary absolute top-4 left-4 font-semibold shadow">
+          {facilityType}
+        </span>
+
+        {hasMultiple && (
+          <>
+            <span className="badge absolute top-4 right-4 border-0 bg-neutral/85 text-xs font-medium text-neutral-content">
+              {activeIndex + 1} / {gallery.length}
+            </span>
+
+            <button
+              type="button"
+              onClick={handlePrev}
+              aria-label="Previous photo"
+              className="btn btn-circle btn-sm absolute top-1/2 left-3 -translate-y-1/2 border border-base-300 bg-base-100/90 text-base-content hover:bg-base-100"
+            >
+              <MdChevronLeft className="h-5 w-5" />
+            </button>
+
+            <button
+              type="button"
+              onClick={handleNext}
+              aria-label="Next photo"
+              className="btn btn-circle btn-sm absolute top-1/2 right-3 -translate-y-1/2 border border-base-300 bg-base-100/90 text-base-content hover:bg-base-100"
+            >
+              <MdChevronRight className="h-5 w-5" />
+            </button>
+          </>
+        )}
+      </div>
+
+      {/* Thumbnail Strip */}
+      {hasMultiple && (
+        <div className="grid grid-cols-4 gap-2 sm:grid-cols-6">
+          {gallery.map((imgUrl, idx) => {
+            const isActive = idx === activeIndex;
+            return (
+              <button
+                key={`${imgUrl}-${idx}`}
+                type="button"
+                onClick={() => setActiveIndex(idx)}
+                aria-label={`View photo ${idx + 1}`}
+                className={`relative aspect-16/10 overflow-hidden rounded-lg border-2 bg-base-200 transition-opacity ${
+                  isActive
+                    ? "border-primary opacity-100"
+                    : "border-base-300 opacity-70 hover:opacity-100"
+                }`}
+              >
+                <Image
+                  src={imgUrl}
+                  alt={`${name} thumbnail ${idx + 1}`}
+                  fill
+                  sizes="140px"
+                  className="object-cover"
+                />
+              </button>
+            );
+          })}
+        </div>
+      )}
+    </div>
+  );
+}
+
+===== D:\PH\Full Stack\SportNest\sportnest-client\src\components\facilities\ImageUploader.tsx =====
+"use client";
+
+import { useCallback, useState } from "react";
+import Image from "next/image";
+import { useDropzone } from "react-dropzone";
+import toast from "react-hot-toast";
+import { MdCloudUpload, MdClose, MdStar } from "react-icons/md";
+import { deleteUploadedImage, uploadImages } from "@/lib/uploads";
+
+type ImageUploaderProps = {
+  coverUrl: string;
+  galleryUrls: string[];
+  onChange: (next: { coverUrl: string; galleryUrls: string[] }) => void;
+  maxGallery?: number;
+  disabled?: boolean;
+};
+
+const MAX_FILE_SIZE = 5 * 1024 * 1024;
+const MAX_FILES_PER_REQUEST = 6;
+
+const isManagedUrl = (url: string) =>
+  url.includes("/sportnest/facilities/") ||
+  url.includes("/sportnest%2Ffacilities%2F");
+
+const publicIdFromUrl = (url: string): string | null => {
+  try {
+    const u = new URL(url);
+    const marker = "/upload/";
+    const idx = u.pathname.indexOf(marker);
+    if (idx === -1) return null;
+    let tail = u.pathname.slice(idx + marker.length);
+    tail = tail.replace(/^v\d+\//, "");
+    return tail.replace(/\.[^./]+$/, "");
+  } catch {
+    return null;
+  }
+};
+
+export function ImageUploader({
+  coverUrl,
+  galleryUrls,
+  onChange,
+  maxGallery = 5,
+  disabled = false,
+}: ImageUploaderProps) {
+  const [uploading, setUploading] = useState(false);
+  const [pendingPreviews, setPendingPreviews] = useState<
+    Array<{ localUrl: string }>
+  >([]);
+
+  const totalGallery = galleryUrls.length;
+  const canAddGallery = totalGallery < maxGallery;
+  const canAddCover = !coverUrl;
+
+  const handleUpload = useCallback(
+    async (files: File[]) => {
+      if (files.length === 0) return;
+
+      const localPreviews = files.map((f) => ({
+        localUrl: URL.createObjectURL(f),
+      }));
+      setPendingPreviews(localPreviews);
+      setUploading(true);
+
+      try {
+        const uploaded = await uploadImages(files);
+
+        if (!coverUrl && uploaded.length > 0) {
+          const cover = uploaded[0];
+          const remaining = uploaded.slice(1).map((u) => u.url);
+          const nextGallery = [...galleryUrls, ...remaining].slice(
+            0,
+            maxGallery,
+          );
+          onChange({ coverUrl: cover.url, galleryUrls: nextGallery });
+          const acceptedExtra = nextGallery.length - galleryUrls.length;
+          uploaded
+            .slice(1 + acceptedExtra)
+            .forEach((u) => void deleteUploadedImage(u.public_id));
+        } else {
+          const room = maxGallery - galleryUrls.length;
+          const accepted = uploaded.slice(0, room);
+          const rejected = uploaded.slice(room);
+          const nextGallery = [...galleryUrls, ...accepted.map((u) => u.url)];
+          onChange({ coverUrl, galleryUrls: nextGallery });
+          rejected.forEach((u) => void deleteUploadedImage(u.public_id));
+          if (rejected.length > 0) {
+            toast(
+              `Only ${maxGallery} gallery images allowed â€” extras dropped.`,
+            );
+          }
+        }
+
+        toast.success(
+          uploaded.length === 1
+            ? "Image uploaded."
+            : `${uploaded.length} images uploaded.`,
+        );
+      } catch (err) {
+        toast.error(
+          err instanceof Error ? err.message : "Upload failed. Try again.",
+        );
+      } finally {
+        localPreviews.forEach((p) => URL.revokeObjectURL(p.localUrl));
+        setPendingPreviews([]);
+        setUploading(false);
+      }
+    },
+    [coverUrl, galleryUrls, maxGallery, onChange],
+  );
+
+  const onDrop = useCallback(
+    (
+      accepted: File[],
+      rejections: import("react-dropzone").FileRejection[],
+    ) => {
+      if (rejections.length > 0) {
+        const first = rejections[0]?.errors[0];
+        toast.error(first?.message ?? "Some files were rejected.");
+      }
+      if (accepted.length > MAX_FILES_PER_REQUEST) {
+        toast.error(`Upload at most ${MAX_FILES_PER_REQUEST} files at a time.`);
+        return;
+      }
+      void handleUpload(accepted);
+    },
+    [handleUpload],
+  );
+
+  const { getRootProps, getInputProps, isDragActive } = useDropzone({
+    onDrop,
+    accept: {
+      "image/jpeg": [".jpg", ".jpeg"],
+      "image/png": [".png"],
+      "image/webp": [".webp"],
+      "image/avif": [".avif"],
+    },
+    maxSize: MAX_FILE_SIZE,
+    maxFiles: MAX_FILES_PER_REQUEST,
+    disabled: disabled || uploading,
+    multiple: true,
+  });
+
+  const dropzoneVisible = canAddCover || canAddGallery;
+
+  const handleRemoveCover = () => {
+    const url = coverUrl;
+    if (galleryUrls.length > 0) {
+      const [first, ...rest] = galleryUrls;
+      onChange({ coverUrl: first ?? "", galleryUrls: rest });
+    } else {
+      onChange({ coverUrl: "", galleryUrls });
+    }
+    if (url) {
+      const pid = isManagedUrl(url) ? publicIdFromUrl(url) : null;
+      if (pid) void deleteUploadedImage(pid);
+    }
+  };
+
+  const handleRemoveGallery = (urlToRemove: string) => {
+    onChange({
+      coverUrl,
+      galleryUrls: galleryUrls.filter((u) => u !== urlToRemove),
+    });
+    const pid = isManagedUrl(urlToRemove) ? publicIdFromUrl(urlToRemove) : null;
+    if (pid) void deleteUploadedImage(pid);
+  };
+
+  const handlePromoteToCover = (url: string) => {
+    const nextGallery = galleryUrls.filter((u) => u !== url);
+    if (coverUrl) nextGallery.push(coverUrl);
+    onChange({ coverUrl: url, galleryUrls: nextGallery });
+  };
+
+  return (
+    <div className="space-y-3">
+      {(coverUrl || galleryUrls.length > 0) && (
+        <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+          {coverUrl && (
+            <ImageTile
+              url={coverUrl}
+              label="Cover"
+              isCover
+              onRemove={handleRemoveCover}
+            />
+          )}
+          {galleryUrls.map((url) => (
+            <ImageTile
+              key={url}
+              url={url}
+              label="Gallery"
+              isCover={false}
+              onRemove={() => handleRemoveGallery(url)}
+              onPromote={coverUrl ? () => handlePromoteToCover(url) : undefined}
+            />
+          ))}
+        </div>
+      )}
+
+      {pendingPreviews.length > 0 && (
+        <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+          {pendingPreviews.map((p, i) => (
+            <div
+              key={i}
+              className="relative aspect-16/10 overflow-hidden rounded-lg border-2 border-dashed border-primary/60 bg-base-200"
+            >
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img
+                src={p.localUrl}
+                alt="Uploading preview"
+                className="h-full w-full object-cover opacity-60"
+              />
+              <div className="absolute inset-0 flex items-center justify-center bg-base-100/40">
+                <span className="loading loading-spinner loading-md text-primary" />
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
+
+      {dropzoneVisible && (
+        <div
+          {...getRootProps()}
+          className={`flex cursor-pointer flex-col items-center justify-center gap-2 rounded-box border-2 border-dashed bg-base-200 px-4 py-8 text-center transition-colors ${
+            isDragActive
+              ? "border-primary bg-primary/5"
+              : "border-base-300 hover:border-primary"
+          } ${disabled || uploading ? "cursor-not-allowed opacity-60" : ""}`}
+        >
+          <input {...getInputProps()} />
+          <MdCloudUpload className="h-8 w-8 text-primary" />
+          <p className="text-sm font-medium">
+            {isDragActive
+              ? "Drop images hereâ€¦"
+              : canAddCover
+                ? "Drop or click to add cover + gallery images"
+                : `Drop or click to add gallery images (${totalGallery}/${maxGallery})`}
+          </p>
+          <p className="text-xs text-base-content/60">
+            JPG, PNG, WEBP or AVIF â€” up to 5 MB each
+          </p>
+        </div>
+      )}
+
+      {!dropzoneVisible && (
+        <p className="text-xs text-base-content/60">
+          Maximum {maxGallery + 1} images reached. Remove one to add another.
+        </p>
+      )}
+    </div>
+  );
+}
+
+type ImageTileProps = {
+  url: string;
+  label: string;
+  isCover: boolean;
+  onRemove: () => void;
+  onPromote?: () => void;
+};
+
+function ImageTile({
+  url,
+  label,
+  isCover,
+  onRemove,
+  onPromote,
+}: ImageTileProps) {
+  return (
+    <div className="group relative aspect-16/10 overflow-hidden rounded-lg border border-base-300 bg-base-200">
+      <Image
+        src={url}
+        alt={label}
+        fill
+        sizes="(max-width: 640px) 50vw, 240px"
+        className="object-cover"
+      />
+
+      <span
+        className={`badge badge-xs absolute top-1.5 left-1.5 ${
+          isCover ? "badge-primary" : "badge-ghost"
+        }`}
+      >
+        {label}
+      </span>
+
+      <button
+        type="button"
+        onClick={onRemove}
+        aria-label={`Remove ${label.toLowerCase()} image`}
+        className="btn btn-circle btn-xs absolute top-1.5 right-1.5 border-0 bg-neutral/85 text-neutral-content opacity-90 hover:bg-error hover:opacity-100"
+      >
+        <MdClose className="h-3.5 w-3.5" />
+      </button>
+
+      {onPromote && (
+        <button
+          type="button"
+          onClick={onPromote}
+          aria-label="Set as cover"
+          className="btn btn-xs absolute right-1.5 bottom-1.5 gap-1 border-0 bg-base-100/85 text-base-content opacity-0 group-hover:opacity-100"
+        >
+          <MdStar className="h-3.5 w-3.5" />
+          Make cover
+        </button>
+      )}
+    </div>
+  );
+}
+
+===== D:\PH\Full Stack\SportNest\sportnest-client\src\components\facilities\ListVenueCta.tsx =====
+"use client";
+
+import Link from "next/link";
+import { Plus } from "@gravity-ui/icons";
+import { useRole } from "@/components/providers/RoleProvider";
+
+export function ListVenueCta() {
+  const { isAdmin } = useRole();
+
+  if (!isAdmin) return null;
+
+  return (
+    <Link
+      href="/facilities/new"
+      className="btn btn-sm gap-1.5 border-0 bg-button-special text-button-special-content hover:opacity-90"
+    >
+      <Plus className="h-4 w-4" />
+      List Your Venue
+    </Link>
+  );
+}
+
+===== D:\PH\Full Stack\SportNest\sportnest-client\src\components\home\FeaturedFacilities.tsx =====
+import Link from "next/link";
+import { facilitiesApi } from "@/lib/api";
+import { FacilityCard } from "@/components/facilities/FacilityCard";
+import type { Facility } from "@/types/api";
+
+export function FeaturedFacilitiesSkeleton() {
+  return (
+    <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
+      {Array.from({ length: 6 }).map((_, index) => (
+        <div
+          key={index}
+          className="card overflow-hidden border border-base-300 bg-base-100"
+        >
+          <div className="skeleton aspect-16/10 w-full rounded-none" />
+          <div className="card-body gap-3 p-5">
+            <div className="skeleton h-5 w-2/3" />
+            <div className="skeleton h-4 w-1/2" />
+            <div className="skeleton h-10 w-full" />
+            <div className="flex items-center justify-between pt-2">
+              <div className="skeleton h-6 w-24" />
+              <div className="skeleton h-8 w-24" />
+            </div>
+          </div>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+export async function FeaturedFacilities() {
+  let facilities: Facility[] | null = null;
+
+  try {
+    const response = await facilitiesApi.list({ sort: "popular", limit: 6 });
+    facilities = response.data;
+  } catch {
+    facilities = null;
+  }
+
+  if (facilities === null) {
+    return (
+      <div role="alert" className="alert alert-warning">
+        <span>
+          Could not load live facilities right now. Make sure the SportNest API
+          server is running on port 5006.
+        </span>
+      </div>
+    );
+  }
+
+  if (facilities.length === 0) {
+    return (
+      <div className="rounded-box border border-base-300 bg-base-200/40 p-10 text-center">
+        <p className="font-medium">No facilities listed yet.</p>
+        <Link href="/facilities/new" className="btn btn-primary btn-sm mt-4">
+          List the first facility
+        </Link>
+      </div>
+    );
+  }
+
+  return (
+    <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
+      {facilities.map((facility) => (
+        <FacilityCard key={facility._id} facility={facility} />
+      ))}
+    </div>
+  );
+}
+
+===== D:\PH\Full Stack\SportNest\sportnest-client\src\components\home\HeroSearchBar.tsx =====
+"use client";
+
+import { useState, type FormEvent } from "react";
+import { useRouter } from "next/navigation";
+import { Magnifier } from "@gravity-ui/icons";
+import { FACILITY_TYPES } from "@/types/api";
+
+export function HeroSearchBar() {
+  const router = useRouter();
+  const [search, setSearch] = useState("");
+  const [facilityType, setFacilityType] = useState("");
+
+  const handleSubmit = (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+
+    const params = new URLSearchParams();
+    const trimmedSearch = search.trim();
+
+    if (trimmedSearch) {
+      params.set("search", trimmedSearch);
+    }
+
+    if (facilityType) {
+      params.set("facility_type", facilityType);
+    }
+
+    const query = params.toString();
+    router.push(query ? `/facilities?${query}` : "/facilities");
+  };
+
+  return (
+    <form
+      onSubmit={handleSubmit}
+      className="mt-6 rounded-box border border-border-custom bg-base-100 p-3 text-base-content shadow-sm"
+    >
+      <div className="grid gap-2.5 sm:grid-cols-[1fr_190px_auto]">
+        <label className="input input-bordered flex w-full items-center gap-2 bg-base-100">
+          <Magnifier className="h-4 w-4 shrink-0 text-base-content/50" />
+          <input
+            type="text"
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            placeholder="Search area or venue (e.g. Dhanmondi, Banani)"
+            aria-label="Search venue name or location"
+            className="w-full"
+          />
+        </label>
+
+        <select
+          value={facilityType}
+          onChange={(e) => setFacilityType(e.target.value)}
+          aria-label="Filter by sport type"
+          className="select select-bordered w-full bg-base-100"
+        >
+          <option value="">All Sports</option>
+          {FACILITY_TYPES.map((type) => (
+            <option key={type} value={type}>
+              {type}
+            </option>
+          ))}
+        </select>
+
+        <button type="submit" className="btn btn-primary w-full sm:w-auto">
+          Find Venues
+        </button>
+      </div>
+    </form>
+  );
+}
+
+===== D:\PH\Full Stack\SportNest\sportnest-client\src\components\home\SportsMarquee.tsx =====
+"use client";
+
+import Link from "next/link";
+import Marquee from "react-fast-marquee";
+import {
+  MdFitnessCenter,
+  MdPool,
+  MdSportsBasketball,
+  MdSportsCricket,
+  MdSportsSoccer,
+  MdSportsTennis,
+  MdStadium,
+} from "react-icons/md";
+import { GiShuttlecock } from "react-icons/gi";
+import type { IconType } from "react-icons";
+import { FACILITY_TYPES, type FacilityType } from "@/types/api";
+
+const SPORT_ICONS: Record<FacilityType, IconType> = {
+  "Football Turf": MdSportsSoccer,
+  "Cricket Pitch": MdSportsCricket,
+  "Badminton Court": GiShuttlecock,
+  "Basketball Court": MdSportsBasketball,
+  "Tennis Court": MdSportsTennis,
+  "Swimming Pool": MdPool,
+  "Indoor Arena": MdStadium,
+  "Gym & Fitness": MdFitnessCenter,
+};
+
+export function SportsMarquee() {
+  return (
+    <section className="border-y border-base-300 bg-base-200/60 py-5">
+      <Marquee pauseOnHover speed={42} autoFill>
+        {FACILITY_TYPES.map((type) => {
+          const Icon = SPORT_ICONS[type];
+          return (
+            <Link
+              key={type}
+              href={`/facilities?facility_type=${encodeURIComponent(type)}`}
+              className="mx-3 flex items-center gap-2.5 rounded-full border border-base-300 bg-base-100 px-5 py-2.5 text-sm font-medium shadow-xs transition-colors hover:border-primary hover:text-primary"
+            >
+              <Icon className="h-5 w-5 text-primary" />
+              <span>{type}</span>
+            </Link>
+          );
+        })}
+      </Marquee>
+    </section>
+  );
+}
+
+===== D:\PH\Full Stack\SportNest\sportnest-client\src\components\layout\Footer.tsx =====
+import Link from "next/link";
+import {
+  MdAccessTime,
+  MdEmail,
+  MdLocationOn,
+  MdPhone,
+  MdSportsSoccer,
+  MdArrowOutward,
+} from "react-icons/md";
+import {
+  FaFacebookF,
+  FaInstagram,
+  FaLinkedinIn,
+  FaYoutube,
+} from "react-icons/fa6";
+import { FACILITY_TYPES } from "@/types/api";
+
+const POPULAR_AREAS = ["Dhanmondi", "Banani", "Uttara", "Gulshan", "Mirpur"];
+
+const PLATFORM_LINKS = [
+  { label: "Browse Facilities", href: "/facilities" },
+  { label: "How It Works", href: "/#how-it-works" },
+  { label: "List Your Venue", href: "/facilities/new" },
+  { label: "Booking Dashboard", href: "/dashboard" },
+];
+
+const SOCIAL_LINKS = [
+  { label: "Facebook", href: "https://facebook.com", Icon: FaFacebookF },
+  { label: "Instagram", href: "https://instagram.com", Icon: FaInstagram },
+  { label: "LinkedIn", href: "https://linkedin.com", Icon: FaLinkedinIn },
+  { label: "YouTube", href: "https://youtube.com", Icon: FaYoutube },
+];
+
+export function Footer() {
+  const year = new Date().getFullYear();
+
+  return (
+    <footer className="border-t border-base-300 bg-base-200 text-base-content">
+      <div className="mx-auto grid max-w-7xl gap-10 px-4 py-14 sm:grid-cols-2 lg:grid-cols-12">
+        <div className="space-y-4 lg:col-span-4">
+          <Link
+            href="/"
+            className="inline-flex items-center gap-2 text-lg font-bold"
+          >
+            <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-primary text-primary-content">
+              <MdSportsSoccer className="h-5 w-5" />
+            </span>
+            <span>
+              Sport<span className="text-primary">Nest</span>
+            </span>
+          </Link>
+
+          <p className="max-w-sm text-sm leading-relaxed text-base-content/75">
+            Real-time sports venue booking across Dhaka. Compare hourly rates,
+            inspect live slot schedules, and reserve turfs, courts, pools, and
+            arenas without phone-call delays.
+          </p>
+
+          <div className="flex flex-wrap gap-2 pt-1">
+            {POPULAR_AREAS.map((area) => (
+              <Link
+                key={area}
+                href={`/facilities?search=${encodeURIComponent(area)}`}
+                className="badge badge-sm border border-base-300 bg-base-100 py-2.5 text-xs text-base-content/80 hover:border-primary hover:text-primary"
+              >
+                {area}
+              </Link>
+            ))}
+          </div>
+
+          <div className="flex items-center gap-3 pt-2">
+            {SOCIAL_LINKS.map(({ label, href, Icon }) => (
+              <a
+                key={label}
+                href={href}
+                target="_blank"
+                rel="noreferrer"
+                aria-label={label}
+                className="flex h-8 w-8 items-center justify-center rounded-full border border-base-300 bg-base-100 text-base-content/70 transition-colors hover:border-primary hover:text-primary"
+              >
+                <Icon className="h-3.5 w-3.5" />
+              </a>
+            ))}
+          </div>
+        </div>
+
+        <div className="lg:col-span-2">
+          <h3 className="mb-3 text-xs font-bold uppercase tracking-wider text-base-content/60">
+            Platform
+          </h3>
+          <ul className="space-y-2.5 text-sm">
+            {PLATFORM_LINKS.map((link) => (
+              <li key={link.href}>
+                <Link href={link.href} className="link link-hover">
+                  {link.label}
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </div>
+
+        <div className="lg:col-span-3">
+          <h3 className="mb-3 text-xs font-bold uppercase tracking-wider text-base-content/60">
+            Sports Categories
+          </h3>
+          <ul className="grid grid-cols-1 gap-2.5 text-sm sm:grid-cols-2 lg:grid-cols-1">
+            {FACILITY_TYPES.slice(0, 6).map((type) => (
+              <li key={type}>
+                <Link
+                  href={`/facilities?facility_type=${encodeURIComponent(type)}`}
+                  className="link link-hover"
+                >
+                  {type}
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </div>
+
+        <div className="lg:col-span-3">
+          <h3 className="mb-3 text-xs font-bold uppercase tracking-wider text-base-content/60">
+            Support &amp; Operations
+          </h3>
+          <ul className="space-y-3 text-sm text-base-content/80">
+            <li className="flex items-start gap-2.5">
+              <MdLocationOn className="mt-0.5 h-4 w-4 shrink-0 text-primary" />
+              <span>Road 11, Banani, Dhaka 1213, Bangladesh</span>
+            </li>
+            <li className="flex items-center gap-2.5">
+              <MdPhone className="h-4 w-4 shrink-0 text-primary" />
+              <a href="tel:+8801700000000" className="link link-hover">
+                +880 1700-000000
+              </a>
+            </li>
+            <li className="flex items-center gap-2.5">
+              <MdEmail className="h-4 w-4 shrink-0 text-primary" />
+              <a
+                href="mailto:support@sportnest.app"
+                className="link link-hover"
+              >
+                support@sportnest.app
+              </a>
+            </li>
+            <li className="flex items-center gap-2.5">
+              <MdAccessTime className="h-4 w-4 shrink-0 text-primary" />
+              <span>Daily Support: 06:00 AM â€“ 11:00 PM</span>
+            </li>
+          </ul>
+
+          <Link
+            href="/contact"
+            className="mt-4 inline-flex items-center gap-1 text-xs font-semibold text-primary hover:underline"
+          >
+            Contact our team
+            <MdArrowOutward className="h-3 w-3" />
+          </Link>
+        </div>
+      </div>
+
+      <div className="border-t border-base-300 bg-base-100/60">
+        <div className="mx-auto flex max-w-7xl flex-col items-center justify-between gap-3 px-4 py-4 text-xs text-base-content/65 sm:flex-row">
+          <p>Â© {year} SportNest. All rights reserved.</p>
+          <div className="flex flex-wrap items-center gap-5">
+            <Link href="/facilities" className="link link-hover">
+              Venues
+            </Link>
+            <Link href="/dashboard" className="link link-hover">
+              My Bookings
+            </Link>
+            <Link href="/facilities/new" className="link link-hover">
+              Partner With Us
+            </Link>
+          </div>
+        </div>
+      </div>
+    </footer>
+  );
+}
+
+===== D:\PH\Full Stack\SportNest\sportnest-client\src\components\layout\Navbar.tsx =====
+"use client";
+
+import Link from "next/link";
+import { usePathname, useRouter } from "next/navigation";
+import toast from "react-hot-toast";
+import { MdAdminPanelSettings, MdSportsSoccer } from "react-icons/md";
+import { ArrowRightFromSquare, Bars, Plus } from "@gravity-ui/icons";
+import { useSession } from "@/lib/auth-client";
+import { useRole } from "@/components/providers/RoleProvider";
+import { signOutEverywhere } from "@/lib/express-auth-sync";
+import { ThemeToggle } from "@/components/ui/ThemeToggle";
+
+const NAV_LINKS = [
+  { href: "/", label: "Home" },
+  { href: "/facilities", label: "Facilities" },
+  { href: "/#how-it-works", label: "How It Works" },
+];
+
+export function Navbar() {
+  const pathname = usePathname();
+  const router = useRouter();
+  const { data: session, isPending } = useSession();
+  const { isAdmin } = useRole();
+
+  const user = session?.user;
+  const initials = (user?.name || user?.email || "U").slice(0, 2).toUpperCase();
+
+  const handleLogout = async () => {
+    await signOutEverywhere();
+    toast.success("Signed out successfully.");
+    router.push("/");
+    router.refresh();
+  };
+
+  const isActive = (href: string) => {
+    if (href === "/") return pathname === "/";
+    if (href.startsWith("/#")) return false;
+    if (href === "/facilities") {
+      return (
+        pathname === "/facilities" ||
+        (pathname.startsWith("/facilities/") && pathname !== "/facilities/new")
+      );
+    }
+    return pathname.startsWith(href);
+  };
+
+  const desktopLinkClass = (href: string) =>
+    isActive(href)
+      ? "bg-selected text-selected-content font-semibold"
+      : "text-hero-content1 hover:bg-base-100/20 hover:text-hero-content2";
+
+  const mobileLinkClass = (href: string) =>
+    isActive(href)
+      ? "bg-selected text-selected-content font-semibold"
+      : "text-base-content";
+
+  return (
+    <header className="sticky top-0 z-40 border-b border-border-custom bg-hero/95 text-hero-content1 backdrop-blur">
+      <div className="navbar mx-auto max-w-7xl px-4">
+        <div className="navbar-start gap-2">
+          <div className="dropdown lg:hidden">
+            <div
+              tabIndex={0}
+              role="button"
+              aria-label="Open navigation menu"
+              className="btn btn-ghost btn-sm btn-square text-hero-content1 hover:bg-base-100/20"
+            >
+              <Bars className="h-5 w-5" />
+            </div>
+            <ul
+              tabIndex={0}
+              className="menu menu-sm dropdown-content z-50 mt-3 w-52 rounded-box border border-base-300 bg-base-100 p-2 text-base-content shadow-lg"
+            >
+              {NAV_LINKS.map((link) => (
+                <li key={link.href}>
+                  <Link href={link.href} className={mobileLinkClass(link.href)}>
+                    {link.label}
+                  </Link>
+                </li>
+              ))}
+              {user && (
+                <>
+                  <li>
+                    <Link
+                      href="/dashboard"
+                      className={mobileLinkClass("/dashboard")}
+                    >
+                      Dashboard
+                    </Link>
+                  </li>
+                  {isAdmin && (
+                    <>
+                      <li>
+                        <Link
+                          href="/admin"
+                          className={mobileLinkClass("/admin")}
+                        >
+                          Admin
+                        </Link>
+                      </li>
+                      <li>
+                        <Link
+                          href="/facilities/new"
+                          className={mobileLinkClass("/facilities/new")}
+                        >
+                          List Facility
+                        </Link>
+                      </li>
+                    </>
+                  )}
+                </>
+              )}
+            </ul>
+          </div>
+
+          <Link
+            href="/"
+            className="flex items-center gap-2 text-lg font-bold text-hero-content2"
+          >
+            <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-primary text-primary-content">
+              <MdSportsSoccer className="h-5 w-5" />
+            </span>
+            <span>
+              Sport<span className="text-primary">Nest</span>
+            </span>
+          </Link>
+        </div>
+
+        <nav className="navbar-center hidden lg:flex">
+          <ul className="menu menu-horizontal gap-1 px-1">
+            {NAV_LINKS.map((link) => (
+              <li key={link.href}>
+                <Link href={link.href} className={desktopLinkClass(link.href)}>
+                  {link.label}
+                </Link>
+              </li>
+            ))}
+            {user && (
+              <li>
+                <Link
+                  href="/dashboard"
+                  className={desktopLinkClass("/dashboard")}
+                >
+                  Dashboard
+                </Link>
+              </li>
+            )}
+            {user && isAdmin && (
+              <li>
+                <Link href="/admin" className={desktopLinkClass("/admin")}>
+                  Admin
+                </Link>
+              </li>
+            )}
+          </ul>
+        </nav>
+
+        <div className="navbar-end gap-2">
+          <ThemeToggle />
+
+          {isPending ? (
+            <div className="skeleton h-8 w-24 rounded-btn" />
+          ) : user ? (
+            <>
+              {isAdmin && (
+                <Link
+                  href="/facilities/new"
+                  className="btn btn-sm hidden gap-1.5 border-0 bg-button-special text-button-special-content hover:opacity-90 sm:inline-flex"
+                >
+                  <Plus className="h-4 w-4" />
+                  List Facility
+                </Link>
+              )}
+
+              <div className="dropdown dropdown-end">
+                <div
+                  tabIndex={0}
+                  role="button"
+                  aria-label="User menu"
+                  className="btn btn-ghost btn-circle avatar avatar-placeholder hover:bg-base-100/20"
+                >
+                  <div className="w-9 rounded-full bg-neutral text-neutral-content">
+                    <span className="text-xs font-semibold">{initials}</span>
+                  </div>
+                </div>
+                <ul
+                  tabIndex={0}
+                  className="menu menu-sm dropdown-content z-50 mt-3 w-60 rounded-box border border-base-300 bg-base-100 p-2 text-base-content shadow-lg"
+                >
+                  <li className="menu-title px-3 py-1.5">
+                    <span className="truncate font-semibold text-base-content">
+                      {user.name || "SportNest Member"}
+                    </span>
+                    <span className="block truncate text-xs font-normal text-base-content/60">
+                      {user.email}
+                    </span>
+                  </li>
+                  <div className="divider my-0.5" />
+                  <li>
+                    <Link href="/dashboard">My Dashboard</Link>
+                  </li>
+                  {isAdmin && (
+                    <>
+                      <li>
+                        <Link href="/facilities/new">List a Facility</Link>
+                      </li>
+                      <div className="divider my-0.5" />
+                      <li>
+                        <Link href="/admin" className="text-primary">
+                          <MdAdminPanelSettings className="h-4 w-4" />
+                          Admin Analytics
+                        </Link>
+                      </li>
+                    </>
+                  )}
+                  <div className="divider my-0.5" />
+                  <li>
+                    <button
+                      type="button"
+                      onClick={handleLogout}
+                      className="text-error"
+                    >
+                      <ArrowRightFromSquare className="h-4 w-4" />
+                      Sign Out
+                    </button>
+                  </li>
+                </ul>
+              </div>
+            </>
+          ) : (
+            <div className="flex items-center gap-2">
+              <Link
+                href="/login"
+                className="btn btn-ghost btn-sm text-hero-content1 hover:bg-base-100/20 hover:text-hero-content2"
+              >
+                Sign In
+              </Link>
+              <Link href="/register" className="btn btn-primary btn-sm">
+                Get Started
+              </Link>
+            </div>
+          )}
+        </div>
+      </div>
+    </header>
+  );
+}
+
+===== D:\PH\Full Stack\SportNest\sportnest-client\src\components\providers\AppProviders.tsx =====
+"use client";
+
+import type { ReactNode } from "react";
+import { ThemeProvider } from "next-themes";
+import { Toaster } from "react-hot-toast";
+import { AuthSyncProvider } from "@/components/providers/AuthSyncProvider";
+import { RoleProvider } from "@/components/providers/RoleProvider";
+
+type AppProvidersProps = {
+  children: ReactNode;
+};
+
+export function AppProviders({ children }: AppProvidersProps) {
+  return (
+    <ThemeProvider
+      attribute="data-theme"
+      defaultTheme="light"
+      themes={["light", "dark"]}
+      enableSystem={false}
+      disableTransitionOnChange
+    >
+      <AuthSyncProvider />
+      <RoleProvider>
+        {children}
+        <Toaster position="top-right" toastOptions={{ duration: 3500 }} />
+      </RoleProvider>
+    </ThemeProvider>
+  );
+}
+
+===== D:\PH\Full Stack\SportNest\sportnest-client\src\components\providers\AuthSyncProvider.tsx =====
+"use client";
+
+import { useEffect, useRef } from "react";
+import { useSession } from "@/lib/auth-client";
+import {
+  clearExpressAuthCookie,
+  syncExpressAuthCookie,
+} from "@/lib/express-auth-sync";
+
+export function AuthSyncProvider() {
+  const { data: session, isPending } = useSession();
+  const syncedUserIdRef = useRef<string | null>(null);
+
+  useEffect(() => {
+    if (isPending) return;
+
+    const userId = session?.user?.id ?? null;
+
+    if (userId && syncedUserIdRef.current !== userId) {
+      syncedUserIdRef.current = userId;
+      void syncExpressAuthCookie().then((ok) => {
+        if (!ok) {
+          syncedUserIdRef.current = null;
+        }
+      });
+      return;
+    }
+
+    if (!userId && syncedUserIdRef.current !== null) {
+      syncedUserIdRef.current = null;
+      void clearExpressAuthCookie();
+    }
+  }, [session?.user?.id, isPending]);
+
+  return null;
+}
+
+===== D:\PH\Full Stack\SportNest\sportnest-client\src\components\providers\RoleProvider.tsx =====
+"use client";
+
+import {
+  createContext,
+  useContext,
+  useSyncExternalStore,
+  type ReactNode,
+} from "react";
+import { useSession } from "@/lib/auth-client";
+
+type Role = "user" | "admin" | null;
+
+type RoleContextValue = {
+  isAdmin: boolean;
+  role: Role;
+  isLoadingRole: boolean;
+};
+
+const RoleContext = createContext<RoleContextValue>({
+  isAdmin: false,
+  role: null,
+  isLoadingRole: true,
+});
+
+// ---- External role cache ------------------------------------------------
+// We keep the resolved role in a module-level store. Each user email has
+// its own cache slot so switching accounts doesn't show the wrong link.
+
+const cache = new Map<string, Role>();
+const listeners = new Set<() => void>();
+
+function notify() {
+  listeners.forEach((l) => l());
+}
+
+function subscribe(listener: () => void) {
+  listeners.add(listener);
+  return () => {
+    listeners.delete(listener);
+  };
+}
+
+function getRoleFor(email: string): Role | undefined {
+  return cache.get(email);
+}
+
+function setRoleFor(email: string, role: Role) {
+  cache.set(email, role);
+  notify();
+}
+
+// Kick off a fetch for a given email â€” safe to call repeatedly; it dedupes
+// while a request is in flight, then falls back to the cached value.
+const inFlight = new Set<string>();
+
+function ensureRoleFetched(email: string) {
+  if (!email) return;
+  if (cache.has(email)) return;
+  if (inFlight.has(email)) return;
+
+  inFlight.add(email);
+
+  fetch(
+    `${(process.env.NEXT_PUBLIC_API_URL || "http://localhost:5006").replace(/\/+$/, "")}/auth/me`,
+    { credentials: "include", cache: "no-store" },
+  )
+    .then(async (res) => {
+      if (res.status === 401) {
+        setRoleFor(email, null);
+        return;
+      }
+      if (res.status === 403) {
+        setRoleFor(email, "user");
+        return;
+      }
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const data = (await res.json()) as { user?: { role?: Role } };
+      setRoleFor(email, data.user?.role === "admin" ? "admin" : "user");
+    })
+    .catch(() => {
+      // Treat transient failures as "user" so we don't spam the server.
+      // A refresh will retry once and eventually settle.
+      setRoleFor(email, "user");
+    })
+    .finally(() => {
+      inFlight.delete(email);
+    });
+}
+
+// ---- Provider -----------------------------------------------------------
+
+export function RoleProvider({ children }: { children: ReactNode }) {
+  const { data: session, isPending } = useSession();
+  const userEmail = session?.user?.email ?? "";
+
+  // Synchronously read the current role during render. If it isn't cached
+  // yet, this returns null / "loading" and schedules a background fetch â€”
+  // but *no setState is ever called in an effect*.
+  const role = useSyncExternalStore(
+    subscribe,
+    () => (userEmail ? (getRoleFor(userEmail) ?? null) : null),
+    () => null, // SSR: always null
+  );
+
+  // Kick off the fetch during render, which is safe because it's a pure
+  // "ensure this side-effect has been scheduled" check. The promise resolves
+  // later and calls setRoleFor(), which notifies useSyncExternalStore,
+  // which re-renders this component with the fetched role â€” no effect needed.
+  if (!isPending && userEmail) {
+    ensureRoleFetched(userEmail);
+  }
+
+  const isLoadingRole =
+    Boolean(userEmail) && role === null && !cache.has(userEmail);
+  const settledRole: Role = userEmail ? role : null;
+
+  return (
+    <RoleContext.Provider
+      value={{
+        isAdmin: settledRole === "admin",
+        role: settledRole,
+        isLoadingRole,
+      }}
+    >
+      {children}
+    </RoleContext.Provider>
+  );
+}
+
+export function useRole() {
+  return useContext(RoleContext);
+}
+
+===== D:\PH\Full Stack\SportNest\sportnest-client\src\components\ui\ThemeToggle.tsx =====
+"use client";
+
+import { useSyncExternalStore } from "react";
+import { useTheme } from "next-themes";
+import { Moon, Sun } from "@gravity-ui/icons";
+
+const emptySubscribe = () => () => {};
+
+export function ThemeToggle() {
+  const { resolvedTheme, setTheme } = useTheme();
+  const mounted = useSyncExternalStore(
+    emptySubscribe,
+    () => true,
+    () => false,
+  );
+
+  if (!mounted) {
+    return (
+      <button
+        type="button"
+        aria-label="Toggle theme"
+        className="btn btn-ghost btn-circle btn-sm"
+        disabled
+      >
+        <span className="h-4 w-4" />
+      </button>
+    );
+  }
+
+  const isDark = resolvedTheme === "dark";
+
+  return (
+    <button
+      type="button"
+      onClick={() => setTheme(isDark ? "light" : "dark")}
+      aria-label={isDark ? "Switch to light mode" : "Switch to dark mode"}
+      className="btn btn-ghost btn-circle btn-sm"
+    >
+      {isDark ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
+    </button>
+  );
+}
+
+===== D:\PH\Full Stack\SportNest\sportnest-client\src\lib\api.ts =====
+import type {
+  ApiResponse,
+  AuthUser,
+  Booking,
+  BookingQueryParams,
+  CreateBookingPayload,
+  CreateFacilityPayload,
+  Facility,
+  FacilityQueryParams,
+  PaginatedApiResponse,
+  UpdateFacilityPayload,
+  AdminStats,
+  CustomerStats,
+  OwnerStats,
+} from "@/types/api";
+
+const API_URL = (
+  process.env.NEXT_PUBLIC_API_URL || "http://localhost:5006"
+).replace(/\/+$/, "");
+
+export class ApiError extends Error {
+  status: number;
+  errors?: Array<{ path?: (string | number)[]; message: string }>;
+
+  constructor(
+    message: string,
+    status: number,
+    errors?: Array<{ path?: (string | number)[]; message: string }>,
+  ) {
+    super(message);
+    this.name = "ApiError";
+    this.status = status;
+    this.errors = errors;
+  }
+}
+
+type RequestOptions = {
+  method?: "GET" | "POST" | "PATCH" | "PUT" | "DELETE";
+  body?: unknown;
+  bearerToken?: string | null;
+  cache?: RequestCache;
+};
+
+async function apiFetch<T>(
+  endpoint: string,
+  options: RequestOptions = {},
+): Promise<T> {
+  const { method = "GET", body, bearerToken, cache = "no-store" } = options;
+
+  const headers: Record<string, string> = {};
+
+  if (body !== undefined) {
+    headers["Content-Type"] = "application/json";
+  }
+
+  if (bearerToken) {
+    headers.Authorization = `Bearer ${bearerToken}`;
+  }
+
+  const response = await fetch(`${API_URL}${endpoint}`, {
+    method,
+    headers,
+    body: body !== undefined ? JSON.stringify(body) : undefined,
+    credentials: "include",
+    cache,
+  });
+
+  const payload = await response.json().catch(() => null);
+
+  if (!response.ok) {
+    throw new ApiError(
+      payload?.message || `Request failed with status ${response.status}`,
+      response.status,
+      payload?.errors,
+    );
+  }
+
+  return payload as T;
+}
+
+const buildQueryString = (
+  params: Record<string, string | number | string[] | undefined>,
+): string => {
+  const searchParams = new URLSearchParams();
+
+  for (const [key, value] of Object.entries(params)) {
+    if (value === undefined || value === "") continue;
+
+    if (Array.isArray(value)) {
+      if (value.length > 0) {
+        searchParams.set(key, value.join(","));
+      }
+    } else {
+      searchParams.set(key, String(value));
+    }
+  }
+
+  const query = searchParams.toString();
+  return query ? `?${query}` : "";
+};
+
+export const authApi = {
+  getMe: (bearerToken?: string | null) =>
+    apiFetch<{ success: true; user: AuthUser }>("/auth/me", { bearerToken }),
+};
+
+export const facilitiesApi = {
+  list: (params: FacilityQueryParams = {}) => {
+    const query = buildQueryString({
+      search: params.search,
+      facility_type: params.facility_type,
+      min_price: params.min_price,
+      max_price: params.max_price,
+      sort: params.sort,
+      page: params.page,
+      limit: params.limit,
+    });
+
+    return apiFetch<PaginatedApiResponse<Facility>>(`/facilities${query}`);
+  },
+
+  getById: (id: string) => apiFetch<ApiResponse<Facility>>(`/facilities/${id}`),
+
+  getMyFacilities: (bearerToken?: string | null) =>
+    apiFetch<ApiResponse<Facility[]>>("/facilities/my-facilities", {
+      bearerToken,
+    }),
+
+  create: (payload: CreateFacilityPayload, bearerToken?: string | null) =>
+    apiFetch<ApiResponse<Facility>>("/facilities", {
+      method: "POST",
+      body: payload,
+      bearerToken,
+    }),
+
+  update: (
+    id: string,
+    payload: UpdateFacilityPayload,
+    bearerToken?: string | null,
+  ) =>
+    apiFetch<ApiResponse<Facility>>(`/facilities/${id}`, {
+      method: "PATCH",
+      body: payload,
+      bearerToken,
+    }),
+
+  remove: (id: string, bearerToken?: string | null) =>
+    apiFetch<{ success: true; message: string }>(`/facilities/${id}`, {
+      method: "DELETE",
+      bearerToken,
+    }),
+};
+
+export const bookingsApi = {
+  create: (payload: CreateBookingPayload, bearerToken?: string | null) =>
+    apiFetch<ApiResponse<Booking>>("/bookings", {
+      method: "POST",
+      body: payload,
+      bearerToken,
+    }),
+
+  getMyBookings: (
+    params: BookingQueryParams = {},
+    bearerToken?: string | null,
+  ) => {
+    const query = buildQueryString({
+      status: params.status,
+      page: params.page,
+      limit: params.limit,
+    });
+
+    return apiFetch<PaginatedApiResponse<Booking>>(
+      `/bookings/my-bookings${query}`,
+      { bearerToken },
+    );
+  },
+
+  getOwnerBookings: (
+    params: BookingQueryParams = {},
+    bearerToken?: string | null,
+  ) => {
+    const query = buildQueryString({
+      status: params.status,
+      page: params.page,
+      limit: params.limit,
+    });
+
+    return apiFetch<PaginatedApiResponse<Booking>>(
+      `/bookings/owner-bookings${query}`,
+      { bearerToken },
+    );
+  },
+
+  getAllAdmin: (
+    params: BookingQueryParams = {},
+    bearerToken?: string | null,
+  ) => {
+    const query = buildQueryString({
+      status: params.status,
+      page: params.page,
+      limit: params.limit,
+    });
+
+    return apiFetch<PaginatedApiResponse<Booking>>(
+      `/bookings/admin/all${query}`,
+      { bearerToken },
+    );
+  },
+
+  getBookedSlots: (facilityId: string, bookingDate: string) => {
+    const query = buildQueryString({ booking_date: bookingDate });
+    return apiFetch<ApiResponse<string[]>>(
+      `/bookings/booked-slots/${facilityId}${query}`,
+    );
+  },
+
+  updateStatus: (
+    id: string,
+    status: "confirmed" | "cancelled",
+    bearerToken?: string | null,
+  ) =>
+    apiFetch<ApiResponse<Booking>>(`/bookings/${id}/status`, {
+      method: "PATCH",
+      body: { status },
+      bearerToken,
+    }),
+};
+
+export const statsApi = {
+  admin: (windowDays: 7 | 30 | 90 = 30) =>
+    apiFetch<{ success: true; data: AdminStats }>(
+      `/stats/admin?window=${windowDays}`,
+    ),
+
+  owner: (windowDays: 7 | 30 | 90 = 30) =>
+    apiFetch<{ success: true; data: OwnerStats }>(
+      `/stats/owner?window=${windowDays}`,
+    ),
+
+  customer: () =>
+    apiFetch<{ success: true; data: CustomerStats }>(`/stats/customer`),
+};
+
+===== D:\PH\Full Stack\SportNest\sportnest-client\src\lib\auth.ts =====
+import dns from "node:dns";
+if (process.env.NODE_ENV !== "production") {
+  dns.setServers(["8.8.8.8", "1.1.1.1"]);
+}
+
+import { betterAuth } from "better-auth";
+import { jwt } from "better-auth/plugins";
+import { MongoClient } from "mongodb";
+import { mongodbAdapter } from "@better-auth/mongo-adapter";
+
+const mongoUri = process.env.MONGODB_URI;
+if (!mongoUri) {
+  throw new Error("Missing MONGODB_URI environment variable.");
+}
+
+const globalForMongo = globalThis as typeof globalThis & {
+  __sportnestMongoClient?: MongoClient;
+};
+
+const client =
+  globalForMongo.__sportnestMongoClient ?? new MongoClient(mongoUri);
+
+if (process.env.NODE_ENV !== "production") {
+  globalForMongo.__sportnestMongoClient = client;
+}
+
+const db = client.db("sportnest");
+
+export const auth = betterAuth({
+  database: mongodbAdapter(db, {
+    client,
+  }),
+  emailAndPassword: {
+    enabled: true,
+  },
+  socialProviders: {
+    google: {
+      clientId: process.env.GOOGLE_CLIENT_ID as string,
+      clientSecret: process.env.GOOGLE_CLIENT_SECRET as string,
+    },
+  },
+  session: {
+    cookieCache: {
+      enabled: true,
+      strategy: "jwt",
+      maxAge: 7 * 24 * 60 * 60,
+    },
+  },
+  plugins: [jwt()],
+});
+
+===== D:\PH\Full Stack\SportNest\sportnest-client\src\lib\auth-client.ts =====
+import { createAuthClient } from "better-auth/react";
+import { jwtClient } from "better-auth/client/plugins";
+
+export const authClient = createAuthClient({
+  baseURL: process.env.NEXT_PUBLIC_APP_URL || "http://localhost:3000",
+  plugins: [jwtClient()],
+});
+
+export const { signIn, signUp, signOut, useSession } = authClient;
+
+===== D:\PH\Full Stack\SportNest\sportnest-client\src\lib\express-auth-sync.ts =====
+import { authClient } from "@/lib/auth-client";
+
+const API_URL = (
+  process.env.NEXT_PUBLIC_API_URL || "http://localhost:5006"
+).replace(/\/+$/, "");
+
+export const syncExpressAuthCookie = async (): Promise<boolean> => {
+  const { data, error } = await authClient.token();
+
+  if (error || !data?.token) {
+    return false;
+  }
+
+  const response = await fetch(`${API_URL}/auth/jwt`, {
+    method: "POST",
+    credentials: "include",
+    headers: {
+      Authorization: `Bearer ${data.token}`,
+    },
+  });
+
+  return response.ok;
+};
+
+export const clearExpressAuthCookie = async (): Promise<void> => {
+  try {
+    await fetch(`${API_URL}/auth/logout`, {
+      method: "POST",
+      credentials: "include",
+    });
+  } catch {
+    // Best-effort cleanup even if the API server is temporarily unreachable
+  }
+};
+
+export const signOutEverywhere = async (): Promise<void> => {
+  await clearExpressAuthCookie();
+  await authClient.signOut();
+};
+
+===== D:\PH\Full Stack\SportNest\sportnest-client\src\lib\server-auth.ts =====
+import { headers } from "next/headers";
+import { auth } from "@/lib/auth";
+
+export const getServerSession = async () => {
+  return auth.api.getSession({
+    headers: await headers(),
+  });
+};
+
+export const getServerBearerToken = async (): Promise<string | null> => {
+  try {
+    const result = await auth.api.getToken({
+      headers: await headers(),
+    });
+
+    return result?.token ?? null;
+  } catch {
+    return null;
+  }
+};
+
+===== D:\PH\Full Stack\SportNest\sportnest-client\src\lib\uploads.ts =====
+const API_URL = (
+  process.env.NEXT_PUBLIC_API_URL || "http://localhost:5006"
+).replace(/\/+$/, "");
+
+export type UploadedImage = {
+  url: string;
+  public_id: string;
+  width: number;
+  height: number;
+};
+
+export async function uploadImages(files: File[]): Promise<UploadedImage[]> {
+  if (files.length === 0) return [];
+  if (files.length > 6) throw new Error("Max 6 images per upload.");
+
+  const form = new FormData();
+  for (const file of files) form.append("files", file);
+
+  const response = await fetch(`${API_URL}/uploads`, {
+    method: "POST",
+    body: form,
+    credentials: "include",
+  });
+
+  const payload = await response.json().catch(() => null);
+
+  if (!response.ok) {
+    throw new Error(payload?.message || "Upload failed.");
+  }
+
+  return payload.data as UploadedImage[];
+}
+
+export async function deleteUploadedImage(publicId: string): Promise<void> {
+  if (!publicId) return;
+  try {
+    await fetch(`${API_URL}/uploads/${encodeURIComponent(publicId)}`, {
+      method: "DELETE",
+      credentials: "include",
+    });
+  } catch {
+    // silent â€” orphaned images are a maintenance concern, not user-facing
+  }
+}
+
+===== D:\PH\Full Stack\SportNest\sportnest-client\src\types\api.ts =====
+export const FACILITY_TYPES = [
+  "Football Turf",
+  "Cricket Pitch",
+  "Badminton Court",
+  "Basketball Court",
+  "Tennis Court",
+  "Swimming Pool",
+  "Indoor Arena",
+  "Gym & Fitness",
+] as const;
+
+export type FacilityType = (typeof FACILITY_TYPES)[number];
+
+export const FACILITY_AMENITIES = [
+  "Floodlights",
+  "Parking",
+  "Locker Room",
+  "Drinking Water",
+  "Washroom",
+  "First Aid",
+  "Air Conditioning",
+  "Equipment Rental",
+  "Spectator Seating",
+  "Wi-Fi",
+] as const;
+
+export type FacilityAmenity = (typeof FACILITY_AMENITIES)[number];
+
+export type BookingStatus = "pending" | "confirmed" | "cancelled";
+
+export type FacilitySort = "newest" | "price_asc" | "price_desc" | "popular";
+
+export type UserRole = "user" | "admin";
+
+export type AuthUser = {
+  id: string;
+  email: string;
+  name?: string;
+  role?: UserRole;
+};
+
+export type Facility = {
+  _id: string;
+  name: string;
+  facility_type: FacilityType;
+  image: string;
+  images?: string[];
+  amenities?: FacilityAmenity[];
+  location: string;
+  price_per_hour: number;
+  capacity: number;
+  available_slots: string[];
+  description: string;
+  owner_email: string;
+  booking_count: number;
+  created_at: string;
+  updated_at?: string;
+};
+
+export type Booking = {
+  _id: string;
+  facility_id: string;
+  facility_name: string;
+  user_email: string;
+  booking_date: string;
+  time_slot: string;
+  hours: number;
+  total_price: number;
+  status: BookingStatus;
+  created_at: string;
+};
+
+export type PaginationMeta = {
+  total: number;
+  page: number;
+  limit: number;
+  totalPages: number;
+};
+
+export type ApiResponse<T> = {
+  success: true;
+  data: T;
+  message?: string;
+};
+
+export type PaginatedApiResponse<T> = {
+  success: true;
+  data: T[];
+  pagination: PaginationMeta;
+};
+
+export type CreateFacilityPayload = {
+  name: string;
+  facility_type: FacilityType;
+  image: string;
+  images?: string[];
+  amenities?: FacilityAmenity[];
+  location: string;
+  price_per_hour: number;
+  capacity: number;
+  available_slots: string[];
+  description: string;
+};
+
+export type UpdateFacilityPayload = Partial<CreateFacilityPayload>;
+
+export type FacilityQueryParams = {
+  search?: string;
+  facility_type?: FacilityType[];
+  min_price?: number;
+  max_price?: number;
+  sort?: FacilitySort;
+  page?: number;
+  limit?: number;
+};
+
+export type CreateBookingPayload = {
+  facility_id: string;
+  booking_date: string;
+  time_slot: string;
+};
+
+export type BookingQueryParams = {
+  status?: BookingStatus;
+  page?: number;
+  limit?: number;
+};
+
+// ===== Stats (Batch 2) =====
+
+export type AdminStats = {
+  window: number;
+  kpis: {
+    totalRevenue: number;
+    pendingApprovals: number;
+    confirmedBookings: number;
+    activeVenues: number;
+    totalBookings: number;
+  };
+  trend: Array<{ date: string; bookings: number; revenue: number }>;
+  bySport: Array<{ sport: string; count: number; revenue: number }>;
+  topVenues: Array<{
+    facility_id: string;
+    name: string;
+    bookings: number;
+    revenue: number;
+  }>;
+};
+
+export type OwnerStats = {
+  window: number;
+  kpis: {
+    totalRevenue: number;
+    confirmedBookings: number;
+    pendingBookings: number;
+    totalFacilities: number;
+  };
+  topFacilities: Array<{
+    facility_id: string;
+    name: string;
+    bookings: number;
+    revenue: number;
+  }>;
+};
+
+export type CustomerStats = {
+  kpis: {
+    upcomingMatches: number;
+    totalHoursPlayed: number;
+    totalSpent: number;
+    totalBookings: number;
+  };
+  monthlyActivity: Array<{ month: string; count: number; spent: number }>;
+};
+
