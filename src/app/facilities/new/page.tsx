@@ -1,7 +1,19 @@
+import { Suspense } from "react";
 import Link from "next/link";
 import { MdArrowBack } from "react-icons/md";
 import { FacilityForm } from "@/components/facilities/FacilityForm";
-import { AdminOnlyGate } from "@/components/facilities/AdminOnlyGate";
+import { ServerAdminGate } from "@/components/auth/ServerAdminGate";
+
+function NewFacilitySkeleton() {
+  return (
+    <div className="space-y-4 rounded-box border border-base-300 bg-base-100 p-6">
+      <div className="skeleton h-8 w-56" />
+      <div className="skeleton h-12 w-full" />
+      <div className="skeleton h-12 w-full" />
+      <div className="skeleton h-32 w-full" />
+    </div>
+  );
+}
 
 export default function NewFacilityPage() {
   return (
@@ -26,9 +38,11 @@ export default function NewFacilityPage() {
       </section>
 
       <section className="mx-auto max-w-4xl px-4 py-8">
-        <AdminOnlyGate>
-          <FacilityForm mode="create" />
-        </AdminOnlyGate>
+        <Suspense fallback={<NewFacilitySkeleton />}>
+          <ServerAdminGate>
+            <FacilityForm mode="create" />
+          </ServerAdminGate>
+        </Suspense>
       </section>
     </main>
   );

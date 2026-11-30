@@ -3,7 +3,7 @@ import Link from "next/link";
 import { MdArrowBack } from "react-icons/md";
 import { ApiError, facilitiesApi } from "@/lib/api";
 import { FacilityForm } from "@/components/facilities/FacilityForm";
-import { AdminOnlyGate } from "@/components/facilities/AdminOnlyGate";
+import { ServerAdminGate } from "@/components/auth/ServerAdminGate";
 import type { Facility } from "@/types/api";
 
 type EditFacilityPageProps = {
@@ -61,17 +61,13 @@ async function EditFacilityContent({
       <div role="alert" className="alert alert-warning">
         <span>
           Unable to load facility details right now. Check that the SportNest
-          API server is running on port 5006.
+          API server is running.
         </span>
       </div>
     );
   }
 
-  return (
-    <AdminOnlyGate>
-      <FacilityForm mode="edit" initialFacility={facility} />
-    </AdminOnlyGate>
-  );
+  return <FacilityForm mode="edit" initialFacility={facility} />;
 }
 
 export default function EditFacilityPage({ params }: EditFacilityPageProps) {
@@ -97,7 +93,9 @@ export default function EditFacilityPage({ params }: EditFacilityPageProps) {
 
       <section className="mx-auto max-w-4xl px-4 py-8">
         <Suspense fallback={<EditFacilitySkeleton />}>
-          <EditFacilityContent params={params} />
+          <ServerAdminGate>
+            <EditFacilityContent params={params} />
+          </ServerAdminGate>
         </Suspense>
       </section>
     </main>

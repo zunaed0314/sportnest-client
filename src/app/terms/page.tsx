@@ -12,12 +12,14 @@ export default function TermsPage() {
 
       <section className="space-y-2 rounded-box border border-base-300 bg-base-100 p-6 text-sm leading-relaxed text-base-content/80">
         <h2 className="text-base font-bold text-base-content">
-          1. Bookings &amp; Approvals
+          1. Bookings, Holds &amp; Advance Payments
         </h2>
         <p>
-          Submitted time-slot reservations lock the requested slot immediately
-          under a pending status until confirmed by our admin team. Cancelled
-          reservations release the slot back to other players.
+          Selecting a time slot places a temporary 15-minute hold while you
+          complete a 30% advance deposit through SSLCommerz. Once verified, your
+          booking is confirmed immediately and the remaining 70% balance is paid
+          at the venue. Unpaid holds expire automatically after 15 minutes and
+          release the slot to other players.
         </p>
 
         <h2 className="pt-3 text-base font-bold text-base-content">
@@ -26,7 +28,7 @@ export default function TermsPage() {
         <p>
           All hourly rates displayed on SportNest are fixed per slot duration.
           Players may cancel active bookings directly from their dashboard prior
-          to match time.
+          to match time, which unlocks the slot immediately.
         </p>
 
         <h2 className="pt-3 text-base font-bold text-base-content">

@@ -25,6 +25,11 @@ function getTodayDateString(): string {
   return `${year}-${month}-${day}`;
 }
 
+function getCurrentMinutes(): number {
+  const now = new Date();
+  return now.getHours() * 60 + now.getMinutes();
+}
+
 function parseMinutes(rawTime: string): number | null {
   const match = rawTime.trim().match(/^(\d{1,2}):(\d{2})(?:\s*(AM|PM))?$/i);
   if (!match) return null;
@@ -37,6 +42,20 @@ function parseMinutes(rawTime: string): number | null {
   if (period === "AM" && hours === 12) hours = 0;
 
   return hours * 60 + minutes;
+}
+
+function isSlotPassedToday(
+  slot: string,
+  selectedDate: string,
+  todayStr: string,
+  nowMinutes: number,
+): boolean {
+  if (selectedDate !== todayStr) return false;
+  const startRaw = slot.split("-")[0];
+  if (!startRaw) return false;
+  const startMinutes = parseMinutes(startRaw);
+  if (startMinutes === null) return false;
+  return startMinutes <= nowMinutes;
 }
 
 function estimateSlotHours(slot: string): number {
@@ -60,6 +79,9 @@ export function BookingPanel({ facility }: BookingPanelProps) {
   const { isAdmin } = useRole();
 
   const [today] = useState<string>(() => getTodayDateString());
+  const [nowMinutes, setNowMinutes] = useState<number>(() =>
+    getCurrentMinutes(),
+  );
   const [bookingDate, setBookingDate] = useState<string>(() =>
     getTodayDateString(),
   );
@@ -76,6 +98,14 @@ export function BookingPanel({ facility }: BookingPanelProps) {
   } | null>(null);
 
   const isLoadingSlots = loadedDate !== bookingDate;
+
+  useEffect(() => {
+    const timer = setInterval(() => {
+      setNowMinutes(getCurrentMinutes());
+    }, 60_000);
+
+    return () => clearInterval(timer);
+  }, []);
 
   useEffect(() => {
     let cancelled = false;
@@ -233,19 +263,26 @@ export function BookingPanel({ facility }: BookingPanelProps) {
         <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-1">
           {facility.available_slots.map((slot) => {
             const isBooked = bookedSlots.includes(slot);
-            const isSelected = selectedSlot === slot;
+            const isPassed = isSlotPassedToday(
+              slot,
+              bookingDate,
+              today,
+              nowMinutes,
+            );
+            const isUnavailable = isBooked || isPassed;
+            const isSelected = selectedSlot === slot && !isUnavailable;
 
             return (
               <button
                 key={slot}
                 type="button"
-                disabled={isBooked || isLoadingSlots}
+                disabled={isUnavailable || isLoadingSlots}
                 onClick={() => {
                   setSelectedSlot(slot);
                   setHeldBooking(null);
                 }}
                 className={
-                  isBooked
+                  isUnavailable
                     ? "btn btn-sm justify-between border border-base-300 bg-base-200 text-base-content/40 line-through"
                     : isSelected
                       ? "btn btn-sm justify-between border-0 bg-selected text-selected-content"
@@ -254,7 +291,13 @@ export function BookingPanel({ facility }: BookingPanelProps) {
               >
                 <span>{slot}</span>
                 <span className="text-xs font-medium">
-                  {isBooked ? "Booked" : isSelected ? "Selected" : "Open"}
+                  {isBooked
+                    ? "Booked"
+                    : isPassed
+                      ? "Passed"
+                      : isSelected
+                        ? "Selected"
+                        : "Open"}
                 </span>
               </button>
             );
