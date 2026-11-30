@@ -14,9 +14,12 @@ import type {
   UpdateFacilityPayload,
 } from "@/types/api";
 
-const API_URL = (
+const SERVER_API_URL = (
   process.env.NEXT_PUBLIC_API_URL || "http://localhost:5006"
 ).replace(/\/+$/, "");
+
+const getApiBaseUrl = (): string =>
+  typeof window === "undefined" ? SERVER_API_URL : "/api/backend";
 
 export class ApiError extends Error {
   status: number;
@@ -57,7 +60,7 @@ async function apiFetch<T>(
     headers.Authorization = `Bearer ${bearerToken}`;
   }
 
-  const response = await fetch(`${API_URL}${endpoint}`, {
+  const response = await fetch(`${getApiBaseUrl()}${endpoint}`, {
     method,
     headers,
     body: body !== undefined ? JSON.stringify(body) : undefined,

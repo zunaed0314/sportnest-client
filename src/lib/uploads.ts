@@ -1,8 +1,6 @@
 import { syncExpressAuthCookie } from "@/lib/express-auth-sync";
 
-const API_URL = (
-  process.env.NEXT_PUBLIC_API_URL || "http://localhost:5006"
-).replace(/\/+$/, "");
+const API_BASE = "/api/backend";
 
 export type UploadedImage = {
   url: string;
@@ -15,7 +13,7 @@ async function postFormData(files: File[]): Promise<Response> {
   const form = new FormData();
   for (const file of files) form.append("files", file);
 
-  return fetch(`${API_URL}/uploads`, {
+  return fetch(`${API_BASE}/uploads`, {
     method: "POST",
     body: form,
     credentials: "include",
@@ -47,7 +45,7 @@ export async function uploadImages(files: File[]): Promise<UploadedImage[]> {
 export async function deleteUploadedImage(publicId: string): Promise<void> {
   if (!publicId) return;
 
-  const url = `${API_URL}/uploads?publicId=${encodeURIComponent(publicId)}`;
+  const url = `${API_BASE}/uploads?publicId=${encodeURIComponent(publicId)}`;
 
   try {
     const res = await fetch(url, {

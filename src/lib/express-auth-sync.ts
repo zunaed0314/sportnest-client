@@ -1,9 +1,7 @@
 import { authClient } from "@/lib/auth-client";
 import { ApiError } from "@/lib/api";
 
-const API_URL = (
-  process.env.NEXT_PUBLIC_API_URL || "http://localhost:5006"
-).replace(/\/+$/, "");
+const API_BASE = "/api/backend";
 
 export const syncExpressAuthCookie = async (): Promise<boolean> => {
   const { data, error } = await authClient.token();
@@ -12,7 +10,7 @@ export const syncExpressAuthCookie = async (): Promise<boolean> => {
     return false;
   }
 
-  const response = await fetch(`${API_URL}/auth/jwt`, {
+  const response = await fetch(`${API_BASE}/auth/jwt`, {
     method: "POST",
     credentials: "include",
     headers: {
@@ -25,7 +23,7 @@ export const syncExpressAuthCookie = async (): Promise<boolean> => {
 
 export const clearExpressAuthCookie = async (): Promise<void> => {
   try {
-    await fetch(`${API_URL}/auth/logout`, {
+    await fetch(`${API_BASE}/auth/logout`, {
       method: "POST",
       credentials: "include",
     });
