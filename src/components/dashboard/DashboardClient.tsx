@@ -9,17 +9,19 @@ import {
   MdChevronLeft,
   MdChevronRight,
   MdClose,
+  MdPayment,
   MdSearch,
 } from "react-icons/md";
 import { useSession } from "@/lib/auth-client";
 import { useRole } from "@/components/providers/RoleProvider";
-import { ApiError, bookingsApi, statsApi } from "@/lib/api";
+import { ApiError, bookingsApi, paymentsApi, statsApi } from "@/lib/api";
 import { withAuthRetry } from "@/lib/express-auth-sync";
 import type {
   Booking,
   BookingStatus,
   CustomerStats,
   PaginationMeta,
+  PaymentStatus,
 } from "@/types/api";
 import { CustomerSummaryCards } from "@/components/dashboard/CustomerSummaryCards";
 import { CustomerActivityChart } from "@/components/dashboard/CustomerActivityChart";
@@ -28,15 +30,30 @@ type StatusFilter = "all" | BookingStatus;
 
 const STATUS_FILTERS: Array<{ value: StatusFilter; label: string }> = [
   { value: "all", label: "All" },
-  { value: "pending", label: "Pending" },
+  { value: "pending_payment", label: "Awaiting Payment" },
   { value: "confirmed", label: "Confirmed" },
   { value: "cancelled", label: "Cancelled" },
+  { value: "expired", label: "Expired" },
 ];
 
-const STATUS_BADGE_CLASS: Record<BookingStatus, string> = {
-  pending: "badge-warning",
-  confirmed: "badge-success",
-  cancelled: "badge-error",
+const STATUS_META: Record<BookingStatus, { label: string; badge: string }> = {
+  pending_payment: { label: "Awaiting Payment", badge: "badge-warning" },
+  pending: { label: "Pending", badge: "badge-warning" },
+  confirmed: { label: "Confirmed", badge: "badge-success" },
+  cancelled: { label: "Cancelled", badge: "badge-error" },
+  expired: { label: "Expired", badge: "badge-ghost" },
+};
+
+const PAYMENT_META: Record<PaymentStatus, { label: string; badge: string }> = {
+  unpaid: { label: "Unpaid Hold", badge: "badge-outline badge-warning" },
+  advance_paid: {
+    label: "30% Advance Paid",
+    badge: "badge-outline badge-success",
+  },
+  paid: { label: "Paid in Full", badge: "badge-outline badge-success" },
+  failed: { label: "Payment Failed", badge: "badge-outline badge-error" },
+  cancelled: { label: "Payment Cancelled", badge: "badge-outline" },
+  expired: { label: "Hold Expired", badge: "badge-outline" },
 };
 
 export function DashboardClient() {
@@ -58,6 +75,7 @@ export function DashboardClient() {
   const [loadedStatsKey, setLoadedStatsKey] = useState<string>("");
 
   const [busyId, setBusyId] = useState<string | null>(null);
+  const [payingId, setPayingId] = useState<string | null>(null);
 
   const user = session?.user;
   const userEmail = user?.email ?? "";
@@ -148,11 +166,27 @@ export function DashboardClient() {
     }
   };
 
+  const handleResumePayment = async (bookingId: string) => {
+    setPayingId(bookingId);
+    try {
+      const paymentRes = await withAuthRetry(() => paymentsApi.init(bookingId));
+      window.location.assign(paymentRes.url);
+    } catch (err) {
+      toast.error(
+        err instanceof ApiError
+          ? err.message
+          : "Could not resume checkout. The hold may have expired.",
+      );
+      setPayingId(null);
+      setRefreshTick((n) => n + 1);
+    }
+  };
+
   if (isSessionPending) {
     return (
       <div className="space-y-4">
-        <div className="grid gap-4 sm:grid-cols-3">
-          {Array.from({ length: 3 }).map((_, i) => (
+        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+          {Array.from({ length: 4 }).map((_, i) => (
             <div key={i} className="skeleton h-28 rounded-box" />
           ))}
         </div>
@@ -182,7 +216,6 @@ export function DashboardClient() {
 
   return (
     <div className="space-y-6">
-      {/* Admin Shortcut Banner */}
       {isAdmin && (
         <div className="flex flex-wrap items-center justify-between gap-3 rounded-box border border-border-custom bg-hero px-4 py-3 text-sm text-hero-content1">
           <span className="inline-flex items-center gap-2 font-semibold text-hero-content2">
@@ -198,7 +231,6 @@ export function DashboardClient() {
         </div>
       )}
 
-      {/* Customer KPIs & Monthly Activity */}
       <CustomerSummaryCards
         kpis={customerStats?.kpis ?? null}
         loading={isLoadingStats}
@@ -208,12 +240,12 @@ export function DashboardClient() {
         loading={isLoadingStats}
       />
 
-      {/* My Bookings Header + Status Filters */}
       <div className="flex flex-wrap items-center justify-between gap-4 border-b border-base-300 pb-4 pt-2">
         <div>
           <h2 className="text-xl font-bold">My Bookings</h2>
           <p className="text-xs text-base-content/65">
-            Track booking approvals or cancel upcoming reservations.
+            Complete pending advance payments, track confirmed slots, or cancel
+            upcoming reservations.
           </p>
         </div>
 
@@ -275,7 +307,25 @@ export function DashboardClient() {
         <div className="space-y-3">
           {bookings.map((booking) => {
             const isBusy = busyId === booking._id;
-            const canCancel = booking.status !== "cancelled";
+            const isPaying = payingId === booking._id;
+            const statusMeta = STATUS_META[booking.status] ?? {
+              label: booking.status,
+              badge: "badge-ghost",
+            };
+            const paymentMeta = booking.payment_status
+              ? PAYMENT_META[booking.payment_status]
+              : null;
+
+            const canPay = booking.status === "pending_payment";
+            const canCancel =
+              booking.status !== "cancelled" && booking.status !== "expired";
+
+            const paidAmount = booking.paid_amount ?? 0;
+            const dueAmount =
+              booking.due_amount ??
+              Math.max(0, booking.total_price - paidAmount);
+            const advanceAmount =
+              booking.advance_amount ?? Math.round(booking.total_price * 0.3);
 
             return (
               <article
@@ -291,10 +341,15 @@ export function DashboardClient() {
                       {booking.facility_name}
                     </Link>
                     <span
-                      className={`badge badge-sm font-semibold capitalize ${STATUS_BADGE_CLASS[booking.status]}`}
+                      className={`badge badge-sm font-semibold ${statusMeta.badge}`}
                     >
-                      {booking.status}
+                      {statusMeta.label}
                     </span>
+                    {paymentMeta && (
+                      <span className={`badge badge-xs ${paymentMeta.badge}`}>
+                        {paymentMeta.label}
+                      </span>
+                    )}
                   </div>
 
                   <div className="flex flex-wrap items-center gap-x-5 gap-y-1 text-sm text-base-content/75">
@@ -306,32 +361,62 @@ export function DashboardClient() {
                       <Clock className="h-4 w-4 text-primary" />
                       {booking.time_slot} ({booking.hours} hr)
                     </span>
+                    {booking.tran_id && (
+                      <span className="font-mono text-xs text-base-content/60">
+                        Trx: {booking.tran_id}
+                      </span>
+                    )}
                   </div>
                 </div>
 
                 <div className="flex flex-wrap items-center justify-between gap-4 border-t border-base-300 pt-3 md:border-t-0 md:pt-0">
                   <div className="text-left md:text-right">
-                    <p className="text-xs text-base-content/60">Total</p>
-                    <p className="text-lg font-extrabold text-primary">
-                      ৳{booking.total_price.toLocaleString()}
+                    <p className="text-xs text-base-content/60">
+                      Total ৳{booking.total_price.toLocaleString()}
                     </p>
+                    <p className="text-base font-extrabold text-primary">
+                      Paid: ৳{paidAmount.toLocaleString()}
+                    </p>
+                    {dueAmount > 0 && booking.status === "confirmed" && (
+                      <p className="text-xs text-base-content/70">
+                        Due at venue: ৳{dueAmount.toLocaleString()}
+                      </p>
+                    )}
                   </div>
 
-                  {canCancel && (
-                    <button
-                      type="button"
-                      disabled={isBusy}
-                      onClick={() => handleCancelBooking(booking._id)}
-                      className="btn btn-outline btn-error btn-sm gap-1"
-                    >
-                      {isBusy ? (
-                        <span className="loading loading-spinner loading-xs" />
-                      ) : (
-                        <MdClose className="h-4 w-4" />
-                      )}
-                      Cancel
-                    </button>
-                  )}
+                  <div className="flex items-center gap-2">
+                    {canPay && (
+                      <button
+                        type="button"
+                        disabled={isPaying || isBusy}
+                        onClick={() => handleResumePayment(booking._id)}
+                        className="btn btn-primary btn-sm gap-1"
+                      >
+                        {isPaying ? (
+                          <span className="loading loading-spinner loading-xs" />
+                        ) : (
+                          <MdPayment className="h-4 w-4" />
+                        )}
+                        Pay ৳{advanceAmount.toLocaleString()}
+                      </button>
+                    )}
+
+                    {canCancel && (
+                      <button
+                        type="button"
+                        disabled={isBusy || isPaying}
+                        onClick={() => handleCancelBooking(booking._id)}
+                        className="btn btn-outline btn-error btn-sm gap-1"
+                      >
+                        {isBusy ? (
+                          <span className="loading loading-spinner loading-xs" />
+                        ) : (
+                          <MdClose className="h-4 w-4" />
+                        )}
+                        Cancel
+                      </button>
+                    )}
+                  </div>
                 </div>
               </article>
             );

@@ -371,18 +371,51 @@ import { Suspense } from "react";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { MdArrowBack } from "react-icons/md";
-import { ApiError, statsApi } from "@/lib/api";
+import { ApiError, authApi } from "@/lib/api";
+import { getServerBearerToken } from "@/lib/server-auth";
 import { AdminDashboard } from "@/components/admin/AdminDashboard";
 
 async function AdminGate() {
-  try {
-    await statsApi.admin(30);
-  } catch (err) {
-    if (err instanceof ApiError && err.status === 403) {
-      redirect("/dashboard");
-    }
-    throw err;
+  const token = await getServerBearerToken();
+
+  if (!token) {
+    redirect("/login");
   }
+
+  let authState: "admin" | "forbidden" | "unauthenticated" | "error" = "error";
+
+  try {
+    const res = await authApi.getMe(token);
+    authState = res.user.role === "admin" ? "admin" : "forbidden";
+  } catch (err) {
+    if (err instanceof ApiError && err.status === 401) {
+      authState = "unauthenticated";
+    } else if (err instanceof ApiError && err.status === 403) {
+      authState = "forbidden";
+    } else {
+      authState = "error";
+    }
+  }
+
+  if (authState === "unauthenticated") {
+    redirect("/login");
+  }
+
+  if (authState === "forbidden") {
+    redirect("/dashboard");
+  }
+
+  if (authState === "error") {
+    return (
+      <div role="alert" className="alert alert-warning">
+        <span>
+          Could not verify admin session right now. Make sure the SportNest API
+          server is running.
+        </span>
+      </div>
+    );
+  }
+
   return <AdminDashboard />;
 }
 
@@ -399,10 +432,11 @@ export default function AdminPage() {
             Back to dashboard
           </Link>
           <h1 className="text-3xl font-extrabold tracking-tight text-hero-content2">
-            Admin Analytics
+            Admin Control Center
           </h1>
           <p className="mt-1 text-sm text-hero-content1">
-            Platform KPIs, booking trends, sport demand, and top venues.
+            Platform analytics, booking approval queue, and full venue
+            management.
           </p>
         </div>
       </section>
@@ -431,13 +465,73 @@ import { toNextJsHandler } from "better-auth/next-js";
 export const { POST, GET } = toNextJsHandler(auth);
 
 ===== D:\PH\Full Stack\SportNest\sportnest-client\src\app\contact\page.tsx =====
-export default function PrivacyPage() {
+import Link from "next/link";
+import { MdAccessTime, MdEmail, MdLocationOn, MdPhone } from "react-icons/md";
+
+export default function ContactPage() {
   return (
-    <main className="mx-auto max-w-3xl px-4 py-16">
-      <h1 className="text-3xl font-extrabold">Privacy Policy</h1>
-      <p className="mt-3 text-base-content/70">
-        Coming soon. We&apos;re writing this page.
-      </p>
+    <main className="bg-base-100 text-base-content">
+      <section className="border-b border-border-custom bg-hero text-hero-content1">
+        <div className="mx-auto max-w-4xl px-4 py-10">
+          <h1 className="text-3xl font-extrabold tracking-tight text-hero-content2">
+            Contact SportNest
+          </h1>
+          <p className="mt-1 text-sm text-hero-content1">
+            Questions about a booking or want to list your sports facility on
+            SportNest? Reach out to our Dhaka operations team.
+          </p>
+        </div>
+      </section>
+
+      <section className="mx-auto grid max-w-4xl gap-6 px-4 py-12 md:grid-cols-2">
+        <div className="space-y-4 rounded-box border border-base-300 bg-base-100 p-6">
+          <h2 className="text-lg font-bold">Support &amp; Partnerships</h2>
+          <ul className="space-y-3 text-sm text-base-content/80">
+            <li className="flex items-start gap-2.5">
+              <MdLocationOn className="mt-0.5 h-4 w-4 shrink-0 text-primary" />
+              <span>Road 11, Banani, Dhaka 1213, Bangladesh</span>
+            </li>
+            <li className="flex items-center gap-2.5">
+              <MdPhone className="h-4 w-4 shrink-0 text-primary" />
+              <a href="tel:+8801700000000" className="link link-hover">
+                +880 1700-000000
+              </a>
+            </li>
+            <li className="flex items-center gap-2.5">
+              <MdEmail className="h-4 w-4 shrink-0 text-primary" />
+              <a
+                href="mailto:support@sportnest.app"
+                className="link link-hover"
+              >
+                support@sportnest.app
+              </a>
+            </li>
+            <li className="flex items-center gap-2.5">
+              <MdAccessTime className="h-4 w-4 shrink-0 text-primary" />
+              <span>Daily Support: 06:00 AM â€“ 11:00 PM</span>
+            </li>
+          </ul>
+        </div>
+
+        <div className="space-y-4 rounded-box border border-base-300 bg-base-200 p-6">
+          <h2 className="text-lg font-bold">Venue Onboarding</h2>
+          <p className="text-sm leading-relaxed text-base-content/75">
+            All venues on SportNest are verified by our admin team before going
+            live. Send your venue name, location, hourly rates, and daily slot
+            schedule to{" "}
+            <a
+              href="mailto:support@sportnest.app"
+              className="link link-primary font-medium"
+            >
+              support@sportnest.app
+            </a>{" "}
+            and we&apos;ll publish your listing within 24 hours.
+          </p>
+          <Link href="/facilities" className="btn btn-primary btn-sm">
+            Browse Active Venues
+          </Link>
+        </div>
+      </section>
     </main>
   );
 }
@@ -451,11 +545,11 @@ export default function DashboardPage() {
       <section className="border-b border-border-custom bg-hero text-hero-content1">
         <div className="mx-auto max-w-7xl px-4 py-10">
           <h1 className="text-3xl font-extrabold tracking-tight text-hero-content2">
-            Booking &amp; Venue Dashboard
+            My Booking Dashboard
           </h1>
           <p className="mt-1 text-sm text-hero-content1">
-            Manage your reserved slots, confirm player requests, and update your
-            listed sports facilities.
+            Track your upcoming matches, booking status, and monthly playing
+            activity.
           </p>
         </div>
       </section>
@@ -952,6 +1046,8 @@ export default function FacilitiesPage({ searchParams }: FacilitiesPageProps) {
 }
 
 ===== D:\PH\Full Stack\SportNest\sportnest-client\src\app\layout.tsx =====
+import dns from "node:dns";
+dns.setServers(["8.8.8.8", "1.1.1.1"]);
 import { Suspense } from "react";
 import type { Metadata } from "next";
 import { Inter } from "next/font/google";
@@ -1227,10 +1323,10 @@ export default function HomePage() {
                   <ChevronRight className="h-4 w-4" />
                 </Link>
                 <Link
-                  href="/facilities/new"
+                  href="/dashboard"
                   className="btn btn-sm flex-1 border-0 bg-button-special text-button-special-content hover:opacity-90"
                 >
-                  List Your Venue
+                  My Bookings
                 </Link>
               </div>
             </div>
@@ -1340,7 +1436,7 @@ export default function HomePage() {
         </div>
       </section>
 
-      {/* 6. Venue Owner CTA */}
+      {/* 6. Venue Partnership CTA */}
       <section className="mx-auto max-w-7xl px-4 pb-16">
         <div className="flex flex-col items-start justify-between gap-6 rounded-box border border-border-custom bg-hero p-8 text-hero-content1 md:flex-row md:items-center">
           <div className="max-w-2xl">
@@ -1348,15 +1444,15 @@ export default function HomePage() {
               Manage a turf, court, or sports arena?
             </h2>
             <p className="mt-2 text-sm leading-relaxed text-hero-content1">
-              Publish your hourly rates and daily time slots on SportNest.
-              Accept or manage player bookings from one clean owner dashboard.
+              Partner with SportNest to showcase your venue, publish verified
+              hourly rates, and fill off-peak time slots across Dhaka.
             </p>
           </div>
           <Link
-            href="/facilities/new"
+            href="/contact"
             className="btn shrink-0 border-0 bg-button-special text-button-special-content hover:opacity-90"
           >
-            List Your Facility
+            Partner With Us
           </Link>
         </div>
       </section>
@@ -1364,38 +1460,230 @@ export default function HomePage() {
   );
 }
 
+===== D:\PH\Full Stack\SportNest\sportnest-client\src\app\payment\[status]\page.tsx =====
+import Link from "next/link";
+
+type PageProps = {
+  params: Promise<{ status: string }>;
+  searchParams: Promise<{ tranId?: string; reason?: string }>;
+};
+
+export default async function PaymentResultPage({
+  params,
+  searchParams,
+}: PageProps) {
+  const { status } = await params;
+  const { tranId, reason } = await searchParams;
+
+  const isSuccess = status === "success";
+  const isCancel = status === "cancel";
+
+  return (
+    <main className="mx-auto flex min-h-[70vh] max-w-lg flex-col items-center justify-center px-4 text-center">
+      <div className="card w-full border border-base-300 bg-base-100 p-8 shadow-sm">
+        <span
+          className={`badge mx-auto mb-3 ${
+            isSuccess
+              ? "badge-success"
+              : isCancel
+                ? "badge-warning"
+                : "badge-error"
+          }`}
+        >
+          {isSuccess
+            ? "Verified"
+            : isCancel
+              ? "Cancelled"
+              : "Verification Failed"}
+        </span>
+
+        <h1 className="text-2xl font-bold">
+          {isSuccess
+            ? "Advance Payment Confirmed"
+            : isCancel
+              ? "Payment Cancelled"
+              : "Payment Failed"}
+        </h1>
+
+        <p className="mt-3 text-sm text-base-content/75">
+          {isSuccess
+            ? "Your 30% advance deposit is verified and your slot is locked. Pay the remaining balance at the venue."
+            : isCancel
+              ? "You cancelled checkout. The temporary slot hold has been released."
+              : "We could not verify this payment. Your slot hold has been released so you can try again."}
+        </p>
+
+        {tranId && (
+          <p className="mt-4 rounded-lg bg-base-200 px-3 py-2 font-mono text-xs">
+            Transaction ID: {tranId}
+          </p>
+        )}
+
+        {!isSuccess && reason && (
+          <p className="mt-2 text-xs text-base-content/60">Reason: {reason}</p>
+        )}
+
+        <div className="mt-6 flex justify-center gap-3">
+          <Link href="/dashboard" className="btn btn-primary btn-sm">
+            Go to Dashboard
+          </Link>
+          <Link href="/facilities" className="btn btn-ghost btn-sm">
+            Browse Venues
+          </Link>
+        </div>
+      </div>
+    </main>
+  );
+}
+
 ===== D:\PH\Full Stack\SportNest\sportnest-client\src\app\privacy\page.tsx =====
 export default function PrivacyPage() {
   return (
-    <main className="mx-auto max-w-3xl px-4 py-16">
-      <h1 className="text-3xl font-extrabold">Privacy Policy</h1>
-      <p className="mt-3 text-base-content/70">
-        Coming soon. We&apos;re writing this page.
-      </p>
+    <main className="mx-auto max-w-3xl space-y-6 px-4 py-14 text-base-content">
+      <div>
+        <h1 className="text-3xl font-extrabold tracking-tight">
+          Privacy Policy
+        </h1>
+        <p className="mt-1 text-sm text-base-content/60">
+          Last updated: November 2026
+        </p>
+      </div>
+
+      <section className="space-y-2 rounded-box border border-base-300 bg-base-100 p-6 text-sm leading-relaxed text-base-content/80">
+        <h2 className="text-base font-bold text-base-content">
+          1. Information We Collect
+        </h2>
+        <p>
+          SportNest stores only the account details required to authenticate you
+          (name, email address, and session credentials) and your facility
+          booking records (venue, date, time slot, and status).
+        </p>
+
+        <h2 className="pt-3 text-base font-bold text-base-content">
+          2. How We Use Your Data
+        </h2>
+        <p>
+          Your information is used strictly to confirm slot availability,
+          prevent double bookings, display your booking history, and let
+          platform admins manage reservations. We do not sell user data.
+        </p>
+
+        <h2 className="pt-3 text-base font-bold text-base-content">
+          3. Cookies &amp; Security
+        </h2>
+        <p>
+          Authentication sessions use secure, HttpOnly cookies. To request
+          account or booking data removal, contact{" "}
+          <a href="mailto:support@sportnest.app" className="link link-primary">
+            support@sportnest.app
+          </a>
+          .
+        </p>
+      </section>
     </main>
   );
 }
 
 ===== D:\PH\Full Stack\SportNest\sportnest-client\src\app\sitemap\page.tsx =====
-export default function PrivacyPage() {
+import Link from "next/link";
+import { FACILITY_TYPES } from "@/types/api";
+
+const CORE_PAGES = [
+  { label: "Home", href: "/" },
+  { label: "Browse Facilities", href: "/facilities" },
+  { label: "My Booking Dashboard", href: "/dashboard" },
+  { label: "Sign In", href: "/login" },
+  { label: "Create Account", href: "/register" },
+  { label: "Contact & Partnerships", href: "/contact" },
+  { label: "Privacy Policy", href: "/privacy" },
+  { label: "Terms of Service", href: "/terms" },
+];
+
+export default function SitemapPage() {
   return (
-    <main className="mx-auto max-w-3xl px-4 py-16">
-      <h1 className="text-3xl font-extrabold">Privacy Policy</h1>
-      <p className="mt-3 text-base-content/70">
-        Coming soon. We&apos;re writing this page.
-      </p>
+    <main className="mx-auto max-w-4xl space-y-8 px-4 py-14 text-base-content">
+      <div>
+        <h1 className="text-3xl font-extrabold tracking-tight">Sitemap</h1>
+        <p className="mt-1 text-sm text-base-content/70">
+          Quick directory of all public pages and sport categories on SportNest.
+        </p>
+      </div>
+
+      <div className="grid gap-6 md:grid-cols-2">
+        <section className="rounded-box border border-base-300 bg-base-100 p-6">
+          <h2 className="text-base font-bold">Core Pages</h2>
+          <ul className="mt-3 space-y-2 text-sm">
+            {CORE_PAGES.map((item) => (
+              <li key={item.href}>
+                <Link href={item.href} className="link link-primary link-hover">
+                  {item.label}
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </section>
+
+        <section className="rounded-box border border-base-300 bg-base-100 p-6">
+          <h2 className="text-base font-bold">Browse by Sport</h2>
+          <ul className="mt-3 space-y-2 text-sm">
+            {FACILITY_TYPES.map((type) => (
+              <li key={type}>
+                <Link
+                  href={`/facilities?facility_type=${encodeURIComponent(type)}`}
+                  className="link link-primary link-hover"
+                >
+                  {type}
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </section>
+      </div>
     </main>
   );
 }
 
 ===== D:\PH\Full Stack\SportNest\sportnest-client\src\app\terms\page.tsx =====
-export default function PrivacyPage() {
+export default function TermsPage() {
   return (
-    <main className="mx-auto max-w-3xl px-4 py-16">
-      <h1 className="text-3xl font-extrabold">Privacy Policy</h1>
-      <p className="mt-3 text-base-content/70">
-        Coming soon. We&apos;re writing this page.
-      </p>
+    <main className="mx-auto max-w-3xl space-y-6 px-4 py-14 text-base-content">
+      <div>
+        <h1 className="text-3xl font-extrabold tracking-tight">
+          Terms of Service
+        </h1>
+        <p className="mt-1 text-sm text-base-content/60">
+          Last updated: November 2026
+        </p>
+      </div>
+
+      <section className="space-y-2 rounded-box border border-base-300 bg-base-100 p-6 text-sm leading-relaxed text-base-content/80">
+        <h2 className="text-base font-bold text-base-content">
+          1. Bookings &amp; Approvals
+        </h2>
+        <p>
+          Submitted time-slot reservations lock the requested slot immediately
+          under a pending status until confirmed by our admin team. Cancelled
+          reservations release the slot back to other players.
+        </p>
+
+        <h2 className="pt-3 text-base font-bold text-base-content">
+          2. Pricing &amp; Cancellations
+        </h2>
+        <p>
+          All hourly rates displayed on SportNest are fixed per slot duration.
+          Players may cancel active bookings directly from their dashboard prior
+          to match time.
+        </p>
+
+        <h2 className="pt-3 text-base font-bold text-base-content">
+          3. Venue Conduct
+        </h2>
+        <p>
+          Players must respect facility capacity limits, scheduled slot times,
+          and on-site rules. Repeated no-shows may result in booking
+          restrictions.
+        </p>
+      </section>
     </main>
   );
 }
@@ -1404,155 +1692,733 @@ export default function PrivacyPage() {
 "use client";
 
 import { useEffect, useState } from "react";
+import Image from "next/image";
+import Link from "next/link";
 import toast from "react-hot-toast";
+import { Calendar, Clock, MapPin, Persons, Plus } from "@gravity-ui/icons";
 import {
   MdAttachMoney,
+  MdBarChart,
+  MdCheck,
+  MdChevronLeft,
+  MdChevronRight,
+  MdClose,
+  MdDeleteOutline,
+  MdEdit,
   MdEventAvailable,
+  MdOpenInNew,
   MdPending,
   MdStadium,
 } from "react-icons/md";
-import { statsApi } from "@/lib/api";
-import type { AdminStats } from "@/types/api";
+import { ApiError, bookingsApi, facilitiesApi, statsApi } from "@/lib/api";
+import { withAuthRetry } from "@/lib/express-auth-sync";
+import type {
+  AdminStats,
+  Booking,
+  BookingStatus,
+  Facility,
+  PaginationMeta,
+  PaymentStatus,
+} from "@/types/api";
 import { KpiCard } from "./KpiCard";
 import { BookingsTrendChart } from "./BookingsTrendChart";
 import { SportSplitChart } from "./SportSplitChart";
 import { TopVenuesChart } from "./TopVenuesChart";
 
+type AdminTab = "analytics" | "bookings" | "venues";
+type StatusFilter = "all" | BookingStatus;
+
 const WINDOWS = [7, 30, 90] as const;
 type Window = (typeof WINDOWS)[number];
 
+const STATUS_FILTERS: Array<{ value: StatusFilter; label: string }> = [
+  { value: "all", label: "All" },
+  { value: "pending_payment", label: "Awaiting Payment" },
+  { value: "pending", label: "Pending" },
+  { value: "confirmed", label: "Confirmed" },
+  { value: "cancelled", label: "Cancelled" },
+  { value: "expired", label: "Expired" },
+];
+
+const STATUS_META: Record<BookingStatus, { label: string; badge: string }> = {
+  pending_payment: { label: "Awaiting Payment", badge: "badge-warning" },
+  pending: { label: "Pending", badge: "badge-warning" },
+  confirmed: { label: "Confirmed", badge: "badge-success" },
+  cancelled: { label: "Cancelled", badge: "badge-error" },
+  expired: { label: "Expired", badge: "badge-ghost" },
+};
+
+const PAYMENT_META: Record<PaymentStatus, { label: string; badge: string }> = {
+  unpaid: { label: "Unpaid Hold", badge: "badge-outline badge-warning" },
+  advance_paid: { label: "Advance Paid", badge: "badge-outline badge-success" },
+  paid: { label: "Paid in Full", badge: "badge-outline badge-success" },
+  failed: { label: "Failed", badge: "badge-outline badge-error" },
+  cancelled: { label: "Cancelled", badge: "badge-outline" },
+  expired: { label: "Expired", badge: "badge-outline" },
+};
+
 export function AdminDashboard() {
+  const [activeTab, setActiveTab] = useState<AdminTab>("analytics");
   const [windowDays, setWindowDays] = useState<Window>(30);
-  const [data, setData] = useState<AdminStats | null>(null);
+  const [statusFilter, setStatusFilter] = useState<StatusFilter>("all");
+  const [page, setPage] = useState(1);
+  const [refreshTick, setRefreshTick] = useState(0);
+
+  const [stats, setStats] = useState<AdminStats | null>(null);
+  const [bookings, setBookings] = useState<Booking[]>([]);
+  const [venues, setVenues] = useState<Facility[]>([]);
+  const [pagination, setPagination] = useState<PaginationMeta | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [loadedKey, setLoadedKey] = useState<string>("");
+
+  const [busyId, setBusyId] = useState<string | null>(null);
+  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
+
+  const requestKey = `${activeTab}|${windowDays}|${statusFilter}|${page}|${refreshTick}`;
+  const isLoading = loadedKey !== requestKey;
 
   useEffect(() => {
     let cancelled = false;
 
-    statsApi
-      .admin(windowDays)
-      .then((res) => {
+    const loadTab = async () => {
+      try {
+        if (activeTab === "analytics") {
+          const res = await withAuthRetry(() => statsApi.admin(windowDays));
+          if (cancelled) return;
+          setStats(res.data);
+          setError(null);
+        } else if (activeTab === "bookings") {
+          const res = await withAuthRetry(() =>
+            bookingsApi.getAllAdmin({
+              status: statusFilter === "all" ? undefined : statusFilter,
+              page,
+              limit: 8,
+            }),
+          );
+          if (cancelled) return;
+          setBookings(res.data);
+          setPagination(res.pagination);
+          setError(null);
+        } else {
+          const res = await facilitiesApi.list({
+            sort: "newest",
+            page,
+            limit: 10,
+          });
+          if (cancelled) return;
+          setVenues(res.data);
+          setPagination(res.pagination);
+          setError(null);
+        }
+      } catch (err) {
         if (cancelled) return;
-        setData(res.data);
-        setError(null);
-      })
-      .catch((err) => {
-        if (cancelled) return;
-        const msg = err?.message || "Could not load admin stats.";
+        const msg =
+          err instanceof ApiError
+            ? err.message
+            : "Could not load admin data. Check that the API server is running.";
         setError(msg);
-        toast.error(msg);
-      });
+      } finally {
+        if (!cancelled) {
+          setLoadedKey(requestKey);
+        }
+      }
+    };
+
+    void loadTab();
 
     return () => {
       cancelled = true;
     };
-  }, [windowDays]);
+  }, [requestKey, activeTab, windowDays, statusFilter, page]);
 
-  const loading = data === null && error === null;
+  const handleTabChange = (nextTab: AdminTab) => {
+    setActiveTab(nextTab);
+    setStatusFilter("all");
+    setPage(1);
+    setConfirmDeleteId(null);
+  };
+
+  const handleUpdateBookingStatus = async (
+    bookingId: string,
+    status: "confirmed" | "cancelled",
+  ) => {
+    setBusyId(bookingId);
+    try {
+      await withAuthRetry(() => bookingsApi.updateStatus(bookingId, status));
+      toast.success(
+        status === "confirmed" ? "Booking confirmed." : "Booking cancelled.",
+      );
+      setRefreshTick((n) => n + 1);
+    } catch (err) {
+      toast.error(
+        err instanceof ApiError ? err.message : "Failed to update booking.",
+      );
+    } finally {
+      setBusyId(null);
+    }
+  };
+
+  const handleDeleteFacility = async (facilityId: string) => {
+    setBusyId(facilityId);
+    try {
+      await withAuthRetry(() => facilitiesApi.remove(facilityId));
+      toast.success("Facility deleted.");
+      setConfirmDeleteId(null);
+      setRefreshTick((n) => n + 1);
+    } catch (err) {
+      toast.error(
+        err instanceof ApiError ? err.message : "Failed to delete facility.",
+      );
+    } finally {
+      setBusyId(null);
+    }
+  };
+
+  const tabClass = (tab: AdminTab) =>
+    activeTab === tab
+      ? "btn btn-sm border-0 bg-selected text-selected-content gap-1.5"
+      : "btn btn-sm border border-base-300 bg-base-100 text-base-content hover:border-primary gap-1.5";
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <p className="text-sm text-base-content/70">
-          Platform-wide performance overview.
-        </p>
-        <div className="flex gap-1.5">
-          {WINDOWS.map((w) => (
-            <button
-              key={w}
-              type="button"
-              onClick={() => {
-                if (w === windowDays) return;
-                setData(null);
-                setError(null);
-                setWindowDays(w);
-              }}
-              className={
-                windowDays === w
-                  ? "btn btn-xs border-0 bg-primary text-primary-content"
-                  : "btn btn-xs border border-base-300 bg-base-100 text-base-content hover:border-primary"
-              }
-            >
-              {w}d
-            </button>
-          ))}
+      <div className="flex flex-wrap items-center justify-between gap-4 border-b border-base-300 pb-4">
+        <div className="flex flex-wrap gap-2">
+          <button
+            type="button"
+            onClick={() => handleTabChange("analytics")}
+            className={tabClass("analytics")}
+          >
+            <MdBarChart className="h-4 w-4" />
+            Analytics
+          </button>
+          <button
+            type="button"
+            onClick={() => handleTabChange("bookings")}
+            className={tabClass("bookings")}
+          >
+            <MdPending className="h-4 w-4" />
+            Bookings &amp; Payments
+          </button>
+          <button
+            type="button"
+            onClick={() => handleTabChange("venues")}
+            className={tabClass("venues")}
+          >
+            <MdStadium className="h-4 w-4" />
+            Manage Venues
+          </button>
         </div>
+
+        <Link
+          href="/facilities/new"
+          className="btn btn-sm gap-1.5 border-0 bg-button-special text-button-special-content hover:opacity-90"
+        >
+          <Plus className="h-4 w-4" />
+          Add New Venue
+        </Link>
       </div>
 
-      {error && (
+      {error && !isLoading && (
         <div role="alert" className="alert alert-warning">
           <span>{error}</span>
         </div>
       )}
 
-      {loading ? (
-        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-          {Array.from({ length: 4 }).map((_, i) => (
-            <div key={i} className="skeleton h-28 rounded-box" />
-          ))}
+      {/* TAB 1: ANALYTICS */}
+      {activeTab === "analytics" && (
+        <div className="space-y-6">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <p className="text-sm text-base-content/70">
+              Platform-wide verified payments &amp; booking overview.
+            </p>
+            <div className="flex gap-1.5">
+              {WINDOWS.map((w) => (
+                <button
+                  key={w}
+                  type="button"
+                  onClick={() => setWindowDays(w)}
+                  className={
+                    windowDays === w
+                      ? "btn btn-xs border-0 bg-primary text-primary-content"
+                      : "btn btn-xs border border-base-300 bg-base-100 text-base-content hover:border-primary"
+                  }
+                >
+                  {w}d
+                </button>
+              ))}
+            </div>
+          </div>
+
+          {isLoading ? (
+            <div className="space-y-5">
+              <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+                {Array.from({ length: 4 }).map((_, i) => (
+                  <div key={i} className="skeleton h-28 rounded-box" />
+                ))}
+              </div>
+              <div className="skeleton h-72 w-full rounded-box" />
+            </div>
+          ) : stats && !error ? (
+            <>
+              <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+                <KpiCard
+                  label="Collected Revenue"
+                  value={`à§³${stats.kpis.totalRevenue.toLocaleString()}`}
+                  hint={`Verified online â€¢ Last ${stats.window}d`}
+                  Icon={MdAttachMoney}
+                  accent="success"
+                />
+                <KpiCard
+                  label="Pending / Holds"
+                  value={stats.kpis.pendingApprovals.toLocaleString()}
+                  hint="Unpaid 15m holds or pending"
+                  Icon={MdPending}
+                  accent="warning"
+                />
+                <KpiCard
+                  label="Confirmed Bookings"
+                  value={stats.kpis.confirmedBookings.toLocaleString()}
+                  hint={`Last ${stats.window} days`}
+                  Icon={MdEventAvailable}
+                  accent="primary"
+                />
+                <KpiCard
+                  label="Active Venues"
+                  value={stats.kpis.activeVenues.toLocaleString()}
+                  hint="Platform-wide"
+                  Icon={MdStadium}
+                  accent="neutral"
+                />
+              </div>
+
+              <div className="grid gap-5 lg:grid-cols-3">
+                <div className="lg:col-span-2">
+                  <BookingsTrendChart data={stats.trend} />
+                </div>
+                <SportSplitChart data={stats.bySport} />
+              </div>
+
+              <div className="grid gap-5 lg:grid-cols-2">
+                <TopVenuesChart data={stats.topVenues} />
+                <div className="rounded-box border border-base-300 bg-base-100 p-5 shadow-sm">
+                  <h3 className="text-sm font-bold">Payment Summary</h3>
+                  <ul className="mt-3 space-y-2 text-sm text-base-content/80">
+                    <li>
+                      <strong>{stats.kpis.totalBookings}</strong> bookings
+                      created in the last {stats.window} days.
+                    </li>
+                    <li>
+                      <strong>
+                        à§³{stats.kpis.totalRevenue.toLocaleString()}
+                      </strong>{" "}
+                      verified advance payments collected via SSLCommerz.
+                    </li>
+                    <li>
+                      <strong>
+                        à§³{(stats.kpis.dueAtVenue ?? 0).toLocaleString()}
+                      </strong>{" "}
+                      remaining balance to collect at venues.
+                    </li>
+                    <li>
+                      <strong>{stats.kpis.pendingApprovals}</strong> active
+                      unpaid holds / pending requests.
+                    </li>
+                  </ul>
+                  {stats.kpis.pendingApprovals > 0 && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setActiveTab("bookings");
+                        setStatusFilter("pending_payment");
+                        setPage(1);
+                      }}
+                      className="btn btn-primary btn-sm mt-5"
+                    >
+                      View Active Holds ({stats.kpis.pendingApprovals})
+                    </button>
+                  )}
+                </div>
+              </div>
+            </>
+          ) : null}
         </div>
-      ) : data ? (
-        <>
-          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-            <KpiCard
-              label="Total Revenue"
-              value={`à§³${data.kpis.totalRevenue.toLocaleString()}`}
-              hint={`Last ${data.window} days`}
-              Icon={MdAttachMoney}
-              accent="success"
-            />
-            <KpiCard
-              label="Pending Approvals"
-              value={data.kpis.pendingApprovals.toLocaleString()}
-              hint="All-time"
-              Icon={MdPending}
-              accent="warning"
-            />
-            <KpiCard
-              label="Confirmed Bookings"
-              value={data.kpis.confirmedBookings.toLocaleString()}
-              hint={`Last ${data.window} days`}
-              Icon={MdEventAvailable}
-              accent="primary"
-            />
-            <KpiCard
-              label="Active Venues"
-              value={data.kpis.activeVenues.toLocaleString()}
-              hint="Platform-wide"
-              Icon={MdStadium}
-              accent="neutral"
-            />
+      )}
+
+      {/* TAB 2: BOOKINGS & PAYMENTS */}
+      {activeTab === "bookings" && (
+        <div className="space-y-4">
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="text-xs font-semibold uppercase tracking-wider text-base-content/60">
+              Status:
+            </span>
+            {STATUS_FILTERS.map((filter) => (
+              <button
+                key={filter.value}
+                type="button"
+                onClick={() => {
+                  setStatusFilter(filter.value);
+                  setPage(1);
+                }}
+                className={
+                  statusFilter === filter.value
+                    ? "btn btn-xs border-0 bg-primary text-primary-content"
+                    : "btn btn-xs border border-base-300 bg-base-200 text-base-content hover:border-primary"
+                }
+              >
+                {filter.label}
+              </button>
+            ))}
           </div>
 
-          <div className="grid gap-5 lg:grid-cols-3">
-            <div className="lg:col-span-2">
-              <BookingsTrendChart data={data.trend} />
+          {isLoading ? (
+            <div className="space-y-3">
+              {Array.from({ length: 3 }).map((_, i) => (
+                <div key={i} className="skeleton h-24 w-full rounded-box" />
+              ))}
             </div>
-            <SportSplitChart data={data.bySport} />
-          </div>
+          ) : !error && bookings.length === 0 ? (
+            <div className="rounded-box border border-base-300 bg-base-200 px-6 py-14 text-center">
+              <h3 className="text-lg font-semibold">No bookings found</h3>
+              <p className="mt-1 text-sm text-base-content/70">
+                Player bookings matching this filter will appear here.
+              </p>
+            </div>
+          ) : !error ? (
+            <div className="space-y-3">
+              {bookings.map((booking) => {
+                const isBusy = busyId === booking._id;
+                const statusMeta = STATUS_META[booking.status] ?? {
+                  label: booking.status,
+                  badge: "badge-ghost",
+                };
+                const paymentMeta = booking.payment_status
+                  ? PAYMENT_META[booking.payment_status]
+                  : null;
 
-          <div className="grid gap-5 lg:grid-cols-2">
-            <TopVenuesChart data={data.topVenues} />
-            <div className="rounded-box border border-base-300 bg-base-100 p-5 shadow-sm">
-              <h3 className="text-sm font-bold">Highlights</h3>
-              <ul className="mt-3 space-y-2 text-sm text-base-content/80">
-                <li>
-                  <strong>{data.kpis.totalBookings}</strong> bookings in the
-                  last {data.window} days.
-                </li>
-                <li>
-                  <strong>à§³{data.kpis.totalRevenue.toLocaleString()}</strong>{" "}
-                  gross booking value (confirmed + pending).
-                </li>
-                <li>
-                  <strong>{data.kpis.pendingApprovals}</strong> bookings waiting
-                  for approval.
-                </li>
-              </ul>
+                const canConfirm =
+                  booking.status === "pending" ||
+                  booking.status === "pending_payment";
+                const canCancel =
+                  booking.status !== "cancelled" &&
+                  booking.status !== "expired";
+
+                const paidAmount = booking.paid_amount ?? 0;
+                const dueAmount =
+                  booking.due_amount ??
+                  Math.max(0, booking.total_price - paidAmount);
+
+                return (
+                  <article
+                    key={booking._id}
+                    className="flex flex-col justify-between gap-4 rounded-box border border-base-300 bg-base-100 p-5 md:flex-row md:items-center"
+                  >
+                    <div className="space-y-2">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <Link
+                          href={`/facilities/${booking.facility_id}`}
+                          className="text-lg font-bold hover:text-primary"
+                        >
+                          {booking.facility_name}
+                        </Link>
+                        <span
+                          className={`badge badge-sm font-semibold ${statusMeta.badge}`}
+                        >
+                          {statusMeta.label}
+                        </span>
+                        {paymentMeta && (
+                          <span
+                            className={`badge badge-xs ${paymentMeta.badge}`}
+                          >
+                            {paymentMeta.label}
+                          </span>
+                        )}
+                      </div>
+
+                      <div className="flex flex-wrap items-center gap-x-5 gap-y-1 text-sm text-base-content/75">
+                        <span className="inline-flex items-center gap-1.5">
+                          <Calendar className="h-4 w-4 text-primary" />
+                          {booking.booking_date}
+                        </span>
+                        <span className="inline-flex items-center gap-1.5">
+                          <Clock className="h-4 w-4 text-primary" />
+                          {booking.time_slot} ({booking.hours} hr)
+                        </span>
+                        <span className="text-xs text-base-content/65">
+                          Player:{" "}
+                          <strong className="text-base-content">
+                            {booking.user_email}
+                          </strong>
+                        </span>
+                        {booking.tran_id && (
+                          <span className="font-mono text-xs text-base-content/60">
+                            Trx: {booking.tran_id}
+                          </span>
+                        )}
+                      </div>
+                    </div>
+
+                    <div className="flex flex-wrap items-center justify-between gap-4 border-t border-base-300 pt-3 md:border-t-0 md:pt-0">
+                      <div className="text-left md:text-right">
+                        <p className="text-xs text-base-content/60">
+                          Total à§³{booking.total_price.toLocaleString()}
+                        </p>
+                        <p className="text-base font-extrabold text-primary">
+                          Paid: à§³{paidAmount.toLocaleString()}
+                        </p>
+                        {dueAmount > 0 && booking.status === "confirmed" && (
+                          <p className="text-xs text-base-content/70">
+                            Due: à§³{dueAmount.toLocaleString()}
+                          </p>
+                        )}
+                      </div>
+
+                      <div className="flex items-center gap-2">
+                        {canConfirm && (
+                          <button
+                            type="button"
+                            disabled={isBusy}
+                            onClick={() =>
+                              handleUpdateBookingStatus(
+                                booking._id,
+                                "confirmed",
+                              )
+                            }
+                            className="btn btn-success btn-sm gap-1"
+                          >
+                            {isBusy ? (
+                              <span className="loading loading-spinner loading-xs" />
+                            ) : (
+                              <MdCheck className="h-4 w-4" />
+                            )}
+                            Confirm
+                          </button>
+                        )}
+
+                        {canCancel && (
+                          <button
+                            type="button"
+                            disabled={isBusy}
+                            onClick={() =>
+                              handleUpdateBookingStatus(
+                                booking._id,
+                                "cancelled",
+                              )
+                            }
+                            className="btn btn-outline btn-error btn-sm gap-1"
+                          >
+                            {isBusy ? (
+                              <span className="loading loading-spinner loading-xs" />
+                            ) : (
+                              <MdClose className="h-4 w-4" />
+                            )}
+                            Cancel
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                  </article>
+                );
+              })}
+
+              {pagination && pagination.totalPages > 1 && (
+                <div className="flex items-center justify-between pt-3 text-sm">
+                  <span className="text-base-content/70">
+                    Page {pagination.page} of {pagination.totalPages} (
+                    {pagination.total} total)
+                  </span>
+                  <div className="join">
+                    <button
+                      type="button"
+                      disabled={page <= 1}
+                      onClick={() => setPage((p) => Math.max(1, p - 1))}
+                      className="btn btn-sm join-item border border-base-300 bg-base-100"
+                    >
+                      <MdChevronLeft className="h-4 w-4" />
+                      Prev
+                    </button>
+                    <button
+                      type="button"
+                      disabled={page >= pagination.totalPages}
+                      onClick={() =>
+                        setPage((p) => Math.min(pagination.totalPages, p + 1))
+                      }
+                      className="btn btn-sm join-item border border-base-300 bg-base-100"
+                    >
+                      Next
+                      <MdChevronRight className="h-4 w-4" />
+                    </button>
+                  </div>
+                </div>
+              )}
             </div>
-          </div>
-        </>
-      ) : null}
+          ) : null}
+        </div>
+      )}
+
+      {/* TAB 3: MANAGE VENUES */}
+      {activeTab === "venues" && (
+        <div className="space-y-4">
+          {isLoading ? (
+            <div className="grid gap-5 md:grid-cols-2">
+              {Array.from({ length: 4 }).map((_, i) => (
+                <div key={i} className="skeleton h-44 w-full rounded-box" />
+              ))}
+            </div>
+          ) : !error && venues.length === 0 ? (
+            <div className="rounded-box border border-base-300 bg-base-200 px-6 py-14 text-center">
+              <h3 className="text-lg font-semibold">No venues listed yet</h3>
+              <p className="mt-1 text-sm text-base-content/70">
+                Add your first sports venue so players can start booking slots.
+              </p>
+              <Link
+                href="/facilities/new"
+                className="btn btn-primary btn-sm mt-5"
+              >
+                Add First Venue
+              </Link>
+            </div>
+          ) : !error ? (
+            <>
+              <div className="grid gap-5 md:grid-cols-2">
+                {venues.map((facility) => {
+                  const isBusy = busyId === facility._id;
+                  const isConfirming = confirmDeleteId === facility._id;
+
+                  return (
+                    <article
+                      key={facility._id}
+                      className="overflow-hidden rounded-box border border-base-300 bg-base-100"
+                    >
+                      <div className="grid sm:grid-cols-12">
+                        <div className="relative h-44 bg-base-200 sm:col-span-5 sm:h-full">
+                          <Image
+                            src={facility.image}
+                            alt={facility.name}
+                            fill
+                            sizes="(max-width: 640px) 100vw, 240px"
+                            className="object-cover"
+                          />
+                          <span className="badge badge-primary badge-xs absolute top-2.5 left-2.5 font-semibold">
+                            {facility.facility_type}
+                          </span>
+                        </div>
+
+                        <div className="flex flex-col justify-between gap-3 p-4 sm:col-span-7">
+                          <div>
+                            <h3 className="line-clamp-1 text-base font-bold">
+                              {facility.name}
+                            </h3>
+                            <p className="mt-1 flex items-center gap-1 text-xs text-base-content/70">
+                              <MapPin className="h-3.5 w-3.5 shrink-0 text-primary" />
+                              <span className="truncate">
+                                {facility.location}
+                              </span>
+                            </p>
+                            <div className="mt-2 flex flex-wrap gap-3 text-xs text-base-content/70">
+                              <span className="font-bold text-primary">
+                                à§³{facility.price_per_hour.toLocaleString()}/hr
+                              </span>
+                              <span className="inline-flex items-center gap-1">
+                                <Persons className="h-3.5 w-3.5" />
+                                {facility.capacity}
+                              </span>
+                              <span>{facility.booking_count} bookings</span>
+                            </div>
+                          </div>
+
+                          <div className="flex flex-wrap items-center gap-2 border-t border-base-300 pt-3">
+                            <Link
+                              href={`/facilities/${facility._id}`}
+                              className="btn btn-ghost btn-xs gap-1"
+                            >
+                              <MdOpenInNew className="h-3.5 w-3.5" />
+                              View
+                            </Link>
+                            <Link
+                              href={`/facilities/${facility._id}/edit`}
+                              className="btn btn-outline btn-xs gap-1 border-base-300"
+                            >
+                              <MdEdit className="h-3.5 w-3.5" />
+                              Edit
+                            </Link>
+
+                            {isConfirming ? (
+                              <div className="ml-auto flex items-center gap-1.5">
+                                <button
+                                  type="button"
+                                  disabled={isBusy}
+                                  onClick={() =>
+                                    handleDeleteFacility(facility._id)
+                                  }
+                                  className="btn btn-error btn-xs"
+                                >
+                                  {isBusy ? (
+                                    <span className="loading loading-spinner loading-xs" />
+                                  ) : (
+                                    "Confirm"
+                                  )}
+                                </button>
+                                <button
+                                  type="button"
+                                  disabled={isBusy}
+                                  onClick={() => setConfirmDeleteId(null)}
+                                  className="btn btn-ghost btn-xs"
+                                >
+                                  Cancel
+                                </button>
+                              </div>
+                            ) : (
+                              <button
+                                type="button"
+                                onClick={() => setConfirmDeleteId(facility._id)}
+                                className="btn btn-ghost btn-xs ml-auto gap-1 text-error"
+                              >
+                                <MdDeleteOutline className="h-4 w-4" />
+                                Delete
+                              </button>
+                            )}
+                          </div>
+                        </div>
+                      </div>
+                    </article>
+                  );
+                })}
+              </div>
+
+              {pagination && pagination.totalPages > 1 && (
+                <div className="flex items-center justify-between pt-2 text-sm">
+                  <span className="text-base-content/70">
+                    Page {pagination.page} of {pagination.totalPages} (
+                    {pagination.total} venues)
+                  </span>
+                  <div className="join">
+                    <button
+                      type="button"
+                      disabled={page <= 1}
+                      onClick={() => setPage((p) => Math.max(1, p - 1))}
+                      className="btn btn-sm join-item border border-base-300 bg-base-100"
+                    >
+                      <MdChevronLeft className="h-4 w-4" />
+                      Prev
+                    </button>
+                    <button
+                      type="button"
+                      disabled={page >= pagination.totalPages}
+                      onClick={() =>
+                        setPage((p) => Math.min(pagination.totalPages, p + 1))
+                      }
+                      className="btn btn-sm join-item border border-base-300 bg-base-100"
+                    >
+                      Next
+                      <MdChevronRight className="h-4 w-4" />
+                    </button>
+                  </div>
+                </div>
+              )}
+            </>
+          ) : null}
+        </div>
+      )}
     </div>
   );
 }
@@ -1686,7 +2552,14 @@ export function KpiCard({
 ===== D:\PH\Full Stack\SportNest\sportnest-client\src\components\admin\SportSplitChart.tsx =====
 "use client";
 
-import { Legend, Pie, PieChart, ResponsiveContainer, Tooltip } from "recharts";
+import {
+  Cell,
+  Legend,
+  Pie,
+  PieChart,
+  ResponsiveContainer,
+  Tooltip,
+} from "recharts";
 import type { AdminStats } from "@/types/api";
 
 type Props = { data: AdminStats["bySport"] };
@@ -1724,8 +2597,11 @@ export function SportSplitChart({ data }: Props) {
                 innerRadius={50}
                 outerRadius={80}
                 paddingAngle={2}
-                fill={COLORS as unknown as string}
-              />
+              >
+                {data.map((entry, idx) => (
+                  <Cell key={entry.sport} fill={COLORS[idx % COLORS.length]} />
+                ))}
+              </Pie>
               <Tooltip
                 formatter={(value) => {
                   const num = typeof value === "number" ? value : Number(value);
@@ -1807,7 +2683,6 @@ export function TopVenuesChart({ data }: Props) {
 ===== D:\PH\Full Stack\SportNest\sportnest-client\src\components\dashboard\CustomerActivityChart.tsx =====
 "use client";
 
-import { useEffect, useState } from "react";
 import {
   Bar,
   BarChart,
@@ -1817,35 +2692,25 @@ import {
   XAxis,
   YAxis,
 } from "recharts";
-import { statsApi } from "@/lib/api";
 import type { CustomerStats } from "@/types/api";
 
-export function CustomerActivityChart() {
-  const [data, setData] = useState<CustomerStats["monthlyActivity"] | null>(
-    null,
-  );
+type CustomerActivityChartProps = {
+  data: CustomerStats["monthlyActivity"] | null;
+  loading: boolean;
+};
 
-  useEffect(() => {
-    let cancelled = false;
-    statsApi
-      .customer()
-      .then((res) => {
-        if (!cancelled) setData(res.data.monthlyActivity);
-      })
-      .catch(() => {});
-    return () => {
-      cancelled = true;
-    };
-  }, []);
-
-  if (!data) {
+export function CustomerActivityChart({
+  data,
+  loading,
+}: CustomerActivityChartProps) {
+  if (loading || !data) {
     return <div className="skeleton h-56 w-full rounded-box" />;
   }
 
   if (data.length === 0) {
     return (
       <div className="rounded-box border border-base-300 bg-base-100 p-6 text-sm text-base-content/70">
-        Your booking activity will appear here once you have bookings.
+        Your booking activity will appear here once you book a venue slot.
       </div>
     );
   }
@@ -1854,14 +2719,14 @@ export function CustomerActivityChart() {
     <div className="rounded-box border border-base-300 bg-base-100 p-5 shadow-sm">
       <h3 className="text-sm font-bold">Your Monthly Activity</h3>
       <p className="mt-1 text-xs text-base-content/60">
-        Bookings over the last {data.length} months
+        Active bookings over the last {data.length} month(s)
       </p>
       <div className="mt-4 h-56">
         <ResponsiveContainer width="100%" height="100%">
           <BarChart data={data}>
             <CartesianGrid strokeDasharray="3 3" opacity={0.2} />
             <XAxis dataKey="month" tick={{ fontSize: 11 }} />
-            <YAxis tick={{ fontSize: 11 }} />
+            <YAxis allowDecimals={false} tick={{ fontSize: 11 }} />
             <Tooltip
               formatter={(value) => {
                 const num = typeof value === "number" ? value : Number(value);
@@ -1879,38 +2744,28 @@ export function CustomerActivityChart() {
 ===== D:\PH\Full Stack\SportNest\sportnest-client\src\components\dashboard\CustomerSummaryCards.tsx =====
 "use client";
 
-import { useEffect, useState } from "react";
 import {
+  MdAccountBalanceWallet,
   MdAttachMoney,
   MdEventAvailable,
   MdSportsSoccer,
 } from "react-icons/md";
-import { statsApi } from "@/lib/api";
 import type { CustomerStats } from "@/types/api";
 import { KpiCard } from "@/components/admin/KpiCard";
 
-export function CustomerSummaryCards() {
-  const [data, setData] = useState<CustomerStats["kpis"] | null>(null);
+type CustomerSummaryCardsProps = {
+  kpis: CustomerStats["kpis"] | null;
+  loading: boolean;
+};
 
-  useEffect(() => {
-    let cancelled = false;
-    statsApi
-      .customer()
-      .then((res) => {
-        if (!cancelled) setData(res.data.kpis);
-      })
-      .catch(() => {
-        /* silent â€” dashboard still works without these */
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, []);
-
-  if (!data) {
+export function CustomerSummaryCards({
+  kpis,
+  loading,
+}: CustomerSummaryCardsProps) {
+  if (loading || !kpis) {
     return (
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-        {Array.from({ length: 3 }).map((_, i) => (
+      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+        {Array.from({ length: 4 }).map((_, i) => (
           <div key={i} className="skeleton h-28 rounded-box" />
         ))}
       </div>
@@ -1918,27 +2773,34 @@ export function CustomerSummaryCards() {
   }
 
   return (
-    <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+    <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
       <KpiCard
         label="Upcoming Matches"
-        value={data.upcomingMatches.toLocaleString()}
+        value={kpis.upcomingMatches.toLocaleString()}
         hint="Confirmed, today or later"
         Icon={MdEventAvailable}
         accent="primary"
       />
       <KpiCard
         label="Hours Played"
-        value={`${data.totalHoursPlayed} hr`}
-        hint="All-time"
+        value={`${kpis.totalHoursPlayed} hr`}
+        hint="Confirmed sessions"
         Icon={MdSportsSoccer}
         accent="success"
       />
       <KpiCard
-        label="Total Spent"
-        value={`à§³${data.totalSpent.toLocaleString()}`}
-        hint={`${data.totalBookings} booking(s) total`}
+        label="Advance Paid"
+        value={`à§³${kpis.totalSpent.toLocaleString()}`}
+        hint={`${kpis.totalBookings} booking(s) total`}
         Icon={MdAttachMoney}
         accent="warning"
+      />
+      <KpiCard
+        label="Due at Venue"
+        value={`à§³${(kpis.dueAtVenue ?? 0).toLocaleString()}`}
+        hint="Remaining balance on arrival"
+        Icon={MdAccountBalanceWallet}
+        accent="neutral"
       />
     </div>
   );
@@ -1948,234 +2810,206 @@ export function CustomerSummaryCards() {
 "use client";
 
 import { useEffect, useState } from "react";
-import Image from "next/image";
 import Link from "next/link";
 import toast from "react-hot-toast";
-import { Calendar, Clock, MapPin, Persons, Plus } from "@gravity-ui/icons";
+import { Calendar, Clock } from "@gravity-ui/icons";
 import {
   MdAdminPanelSettings,
-  MdCheck,
   MdChevronLeft,
   MdChevronRight,
   MdClose,
-  MdDeleteOutline,
-  MdEdit,
-  MdOpenInNew,
+  MdPayment,
+  MdSearch,
 } from "react-icons/md";
 import { useSession } from "@/lib/auth-client";
 import { useRole } from "@/components/providers/RoleProvider";
-import { ApiError, bookingsApi, facilitiesApi } from "@/lib/api";
-import { syncExpressAuthCookie } from "@/lib/express-auth-sync";
+import { ApiError, bookingsApi, paymentsApi, statsApi } from "@/lib/api";
+import { withAuthRetry } from "@/lib/express-auth-sync";
 import type {
   Booking,
   BookingStatus,
-  Facility,
+  CustomerStats,
   PaginationMeta,
+  PaymentStatus,
 } from "@/types/api";
 import { CustomerSummaryCards } from "@/components/dashboard/CustomerSummaryCards";
 import { CustomerActivityChart } from "@/components/dashboard/CustomerActivityChart";
-
-type DashboardTab =
-  | "my-bookings"
-  | "owner-bookings"
-  | "my-facilities"
-  | "admin-bookings"
-  | "admin-facilities";
 
 type StatusFilter = "all" | BookingStatus;
 
 const STATUS_FILTERS: Array<{ value: StatusFilter; label: string }> = [
   { value: "all", label: "All" },
-  { value: "pending", label: "Pending" },
+  { value: "pending_payment", label: "Awaiting Payment" },
   { value: "confirmed", label: "Confirmed" },
   { value: "cancelled", label: "Cancelled" },
+  { value: "expired", label: "Expired" },
 ];
 
-const STATUS_BADGE_CLASS: Record<BookingStatus, string> = {
-  pending: "badge-warning",
-  confirmed: "badge-success",
-  cancelled: "badge-error",
+const STATUS_META: Record<BookingStatus, { label: string; badge: string }> = {
+  pending_payment: { label: "Awaiting Payment", badge: "badge-warning" },
+  pending: { label: "Pending", badge: "badge-warning" },
+  confirmed: { label: "Confirmed", badge: "badge-success" },
+  cancelled: { label: "Cancelled", badge: "badge-error" },
+  expired: { label: "Expired", badge: "badge-ghost" },
 };
 
-async function withAuthRetry<T>(request: () => Promise<T>): Promise<T> {
-  try {
-    return await request();
-  } catch (err) {
-    if (err instanceof ApiError && err.status === 401) {
-      const synced = await syncExpressAuthCookie();
-      if (synced) {
-        return await request();
-      }
-    }
-    throw err;
-  }
-}
+const PAYMENT_META: Record<PaymentStatus, { label: string; badge: string }> = {
+  unpaid: { label: "Unpaid Hold", badge: "badge-outline badge-warning" },
+  advance_paid: {
+    label: "30% Advance Paid",
+    badge: "badge-outline badge-success",
+  },
+  paid: { label: "Paid in Full", badge: "badge-outline badge-success" },
+  failed: { label: "Payment Failed", badge: "badge-outline badge-error" },
+  cancelled: { label: "Payment Cancelled", badge: "badge-outline" },
+  expired: { label: "Hold Expired", badge: "badge-outline" },
+};
 
 export function DashboardClient() {
   const { data: session, isPending: isSessionPending } = useSession();
   const { isAdmin } = useRole();
 
-  const [activeTab, setActiveTab] = useState<DashboardTab>("my-bookings");
   const [statusFilter, setStatusFilter] = useState<StatusFilter>("all");
   const [page, setPage] = useState(1);
   const [refreshTick, setRefreshTick] = useState(0);
 
   const [bookings, setBookings] = useState<Booking[]>([]);
   const [pagination, setPagination] = useState<PaginationMeta | null>(null);
-  const [facilitiesList, setFacilitiesList] = useState<Facility[]>([]);
   const [fetchError, setFetchError] = useState<string | null>(null);
-  const [loadedKey, setLoadedKey] = useState<string>("");
+  const [loadedBookingsKey, setLoadedBookingsKey] = useState<string>("");
+
+  const [customerStats, setCustomerStats] = useState<CustomerStats | null>(
+    null,
+  );
+  const [loadedStatsKey, setLoadedStatsKey] = useState<string>("");
 
   const [busyId, setBusyId] = useState<string | null>(null);
-  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
+  const [payingId, setPayingId] = useState<string | null>(null);
 
   const user = session?.user;
   const userEmail = user?.email ?? "";
 
-  const isBookingTab =
-    activeTab === "my-bookings" ||
-    activeTab === "owner-bookings" ||
-    activeTab === "admin-bookings";
-
-  const requestKey = userEmail
-    ? `${userEmail}|${activeTab}|${statusFilter}|${page}|${refreshTick}`
+  const bookingsKey = userEmail
+    ? `${userEmail}|${statusFilter}|${page}|${refreshTick}`
     : "";
-  const isLoading = Boolean(requestKey) && loadedKey !== requestKey;
+  const statsKey = userEmail ? `${userEmail}|${refreshTick}` : "";
+
+  const isLoadingBookings =
+    Boolean(bookingsKey) && loadedBookingsKey !== bookingsKey;
+  const isLoadingStats = Boolean(statsKey) && loadedStatsKey !== statsKey;
 
   useEffect(() => {
-    if (!requestKey) return;
+    if (!statsKey) return;
 
     let cancelled = false;
 
-    const loadData = async () => {
+    withAuthRetry(() => statsApi.customer())
+      .then((res) => {
+        if (cancelled) return;
+        setCustomerStats(res.data);
+      })
+      .catch(() => {
+        if (cancelled) return;
+        setCustomerStats(null);
+      })
+      .finally(() => {
+        if (!cancelled) setLoadedStatsKey(statsKey);
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [statsKey]);
+
+  useEffect(() => {
+    if (!bookingsKey) return;
+
+    let cancelled = false;
+
+    const loadBookings = async () => {
       try {
-        if (activeTab === "my-facilities") {
-          const response = await withAuthRetry(() =>
-            facilitiesApi.getMyFacilities(),
-          );
-          if (cancelled) return;
-          setFacilitiesList(response.data);
-          setPagination(null);
-          setFetchError(null);
-        } else if (activeTab === "admin-facilities") {
-          const response = await facilitiesApi.list({
-            sort: "newest",
-            page,
-            limit: 10,
-          });
-          if (cancelled) return;
-          setFacilitiesList(response.data);
-          setPagination(response.pagination);
-          setFetchError(null);
-        } else {
-          const params = {
+        const response = await withAuthRetry(() =>
+          bookingsApi.getMyBookings({
             status: statusFilter === "all" ? undefined : statusFilter,
             page,
             limit: 8,
-          };
-
-          const response = await withAuthRetry(() => {
-            if (activeTab === "my-bookings") {
-              return bookingsApi.getMyBookings(params);
-            }
-            if (activeTab === "owner-bookings") {
-              return bookingsApi.getOwnerBookings(params);
-            }
-            return bookingsApi.getAllAdmin(params);
-          });
-
-          if (cancelled) return;
-          setBookings(response.data);
-          setPagination(response.pagination);
-          setFetchError(null);
-        }
+          }),
+        );
+        if (cancelled) return;
+        setBookings(response.data);
+        setPagination(response.pagination);
+        setFetchError(null);
       } catch (err) {
         if (cancelled) return;
         setFetchError(
           err instanceof ApiError
             ? err.message
-            : "Could not load dashboard data. Check that the API server is running.",
+            : "Could not load your bookings. Check that the API server is running.",
         );
       } finally {
-        if (!cancelled) {
-          setLoadedKey(requestKey);
-        }
+        if (!cancelled) setLoadedBookingsKey(bookingsKey);
       }
     };
 
-    void loadData();
+    void loadBookings();
 
     return () => {
       cancelled = true;
     };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [requestKey]);
+  }, [bookingsKey, statusFilter, page]);
 
-  const handleTabChange = (nextTab: DashboardTab) => {
-    setActiveTab(nextTab);
-    setStatusFilter("all");
-    setPage(1);
-    setConfirmDeleteId(null);
-  };
-
-  const handleStatusFilterChange = (nextStatus: StatusFilter) => {
-    setStatusFilter(nextStatus);
-    setPage(1);
-  };
-
-  const handleUpdateBookingStatus = async (
-    bookingId: string,
-    status: "confirmed" | "cancelled",
-  ) => {
+  const handleCancelBooking = async (bookingId: string) => {
     setBusyId(bookingId);
     try {
-      await withAuthRetry(() => bookingsApi.updateStatus(bookingId, status));
-      toast.success(
-        status === "confirmed" ? "Booking confirmed." : "Booking cancelled.",
+      await withAuthRetry(() =>
+        bookingsApi.updateStatus(bookingId, "cancelled"),
       );
+      toast.success("Booking cancelled.");
       setRefreshTick((n) => n + 1);
     } catch (err) {
       toast.error(
-        err instanceof ApiError ? err.message : "Failed to update booking.",
+        err instanceof ApiError ? err.message : "Failed to cancel booking.",
       );
     } finally {
       setBusyId(null);
     }
   };
 
-  const handleDeleteFacility = async (facilityId: string) => {
-    setBusyId(facilityId);
+  const handleResumePayment = async (bookingId: string) => {
+    setPayingId(bookingId);
     try {
-      await withAuthRetry(() => facilitiesApi.remove(facilityId));
-      toast.success("Facility deleted.");
-      setConfirmDeleteId(null);
-      setRefreshTick((n) => n + 1);
+      const paymentRes = await withAuthRetry(() => paymentsApi.init(bookingId));
+      window.location.href = paymentRes.url;
     } catch (err) {
       toast.error(
-        err instanceof ApiError ? err.message : "Failed to delete facility.",
+        err instanceof ApiError
+          ? err.message
+          : "Could not resume checkout. The hold may have expired.",
       );
-    } finally {
-      setBusyId(null);
+      setPayingId(null);
+      setRefreshTick((n) => n + 1);
     }
   };
 
   if (isSessionPending) {
     return (
       <div className="space-y-4">
-        <div className="skeleton h-12 w-80 rounded-box" />
+        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+          {Array.from({ length: 4 }).map((_, i) => (
+            <div key={i} className="skeleton h-28 rounded-box" />
+          ))}
+        </div>
         <div className="skeleton h-52 w-full rounded-box" />
       </div>
     );
   }
 
-  // Logged out â€” no stats fetch, just the sign-in prompt
   if (!user) {
     return (
       <div className="rounded-box border border-base-300 bg-base-100 p-10 text-center">
         <h2 className="text-xl font-bold">Sign in to view your dashboard</h2>
         <p className="mt-2 text-sm text-base-content/70">
-          Track your upcoming bookings, approve venue requests, and manage your
-          listed facilities.
+          Track your upcoming matches, booking history, and monthly activity.
         </p>
         <div className="mt-6 flex justify-center gap-3">
           <Link href="/login" className="btn btn-primary btn-sm">
@@ -2189,125 +3023,77 @@ export function DashboardClient() {
     );
   }
 
-  const tabButtonClass = (tab: DashboardTab) =>
-    activeTab === tab
-      ? "btn btn-sm border-0 bg-selected text-selected-content"
-      : "btn btn-sm border border-base-300 bg-base-100 text-base-content hover:border-primary";
-
   return (
     <div className="space-y-6">
-      {/* Customer KPIs + monthly activity â€” logged-in users only */}
-      <div className="grid gap-5 lg:grid-cols-2">
-        <div className="lg:col-span-2">
-          <CustomerSummaryCards />
-        </div>
-        <div className="lg:col-span-2">
-          <CustomerActivityChart />
-        </div>
-      </div>
-
-      {/* Admin Indicator Banner */}
       {isAdmin && (
-        <div className="flex flex-wrap items-center justify-between gap-2 rounded-box border border-border-custom bg-hero px-4 py-3 text-sm text-hero-content1">
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-box border border-border-custom bg-hero px-4 py-3 text-sm text-hero-content1">
           <span className="inline-flex items-center gap-2 font-semibold text-hero-content2">
             <MdAdminPanelSettings className="h-5 w-5 text-primary" />
-            Admin Mode Active
+            Signed in as Platform Admin
           </span>
-          <span className="text-xs">
-            You can confirm/cancel bookings and moderate facilities across the
-            entire platform.
-          </span>
+          <Link
+            href="/admin"
+            className="btn btn-xs border-0 bg-button-special text-button-special-content hover:opacity-90"
+          >
+            Open Admin Control Center
+          </Link>
         </div>
       )}
 
-      {/* Tab Navigation Bar */}
-      <div className="flex flex-wrap items-center justify-between gap-4 border-b border-base-300 pb-4">
-        <div className="flex flex-wrap gap-2">
-          <button
-            type="button"
-            onClick={() => handleTabChange("my-bookings")}
-            className={tabButtonClass("my-bookings")}
-          >
-            My Bookings
-          </button>
-          <button
-            type="button"
-            onClick={() => handleTabChange("owner-bookings")}
-            className={tabButtonClass("owner-bookings")}
-          >
-            Venue Requests
-          </button>
-          <button
-            type="button"
-            onClick={() => handleTabChange("my-facilities")}
-            className={tabButtonClass("my-facilities")}
-          >
-            My Facilities
-          </button>
+      <CustomerSummaryCards
+        kpis={customerStats?.kpis ?? null}
+        loading={isLoadingStats}
+      />
+      <CustomerActivityChart
+        data={customerStats?.monthlyActivity ?? null}
+        loading={isLoadingStats}
+      />
 
-          {isAdmin && (
-            <>
-              <button
-                type="button"
-                onClick={() => handleTabChange("admin-bookings")}
-                className={tabButtonClass("admin-bookings")}
-              >
-                <MdAdminPanelSettings className="h-4 w-4" />
-                All Bookings
-              </button>
-              <button
-                type="button"
-                onClick={() => handleTabChange("admin-facilities")}
-                className={tabButtonClass("admin-facilities")}
-              >
-                <MdAdminPanelSettings className="h-4 w-4" />
-                All Venues
-              </button>
-            </>
-          )}
+      <div className="flex flex-wrap items-center justify-between gap-4 border-b border-base-300 pb-4 pt-2">
+        <div>
+          <h2 className="text-xl font-bold">My Bookings</h2>
+          <p className="text-xs text-base-content/65">
+            Complete pending advance payments, track confirmed slots, or cancel
+            upcoming reservations.
+          </p>
         </div>
 
-        <Link
-          href="/facilities/new"
-          className="btn btn-sm gap-1.5 border-0 bg-button-special text-button-special-content hover:opacity-90"
-        >
-          <Plus className="h-4 w-4" />
-          List New Facility
+        <Link href="/facilities" className="btn btn-primary btn-sm gap-1.5">
+          <MdSearch className="h-4 w-4" />
+          Book Another Slot
         </Link>
       </div>
 
-      {/* Status Filter Strip for Booking Tabs */}
-      {isBookingTab && (
-        <div className="flex flex-wrap items-center gap-2">
-          <span className="text-xs font-semibold uppercase tracking-wider text-base-content/60">
-            Status:
-          </span>
-          {STATUS_FILTERS.map((filter) => (
-            <button
-              key={filter.value}
-              type="button"
-              onClick={() => handleStatusFilterChange(filter.value)}
-              className={
-                statusFilter === filter.value
-                  ? "btn btn-xs border-0 bg-primary text-primary-content"
-                  : "btn btn-xs border border-base-300 bg-base-200 text-base-content hover:border-primary"
-              }
-            >
-              {filter.label}
-            </button>
-          ))}
-        </div>
-      )}
+      <div className="flex flex-wrap items-center gap-2">
+        <span className="text-xs font-semibold uppercase tracking-wider text-base-content/60">
+          Status:
+        </span>
+        {STATUS_FILTERS.map((filter) => (
+          <button
+            key={filter.value}
+            type="button"
+            onClick={() => {
+              setStatusFilter(filter.value);
+              setPage(1);
+            }}
+            className={
+              statusFilter === filter.value
+                ? "btn btn-xs border-0 bg-primary text-primary-content"
+                : "btn btn-xs border border-base-300 bg-base-200 text-base-content hover:border-primary"
+            }
+          >
+            {filter.label}
+          </button>
+        ))}
+      </div>
 
-      {/* Error Alert */}
-      {fetchError && !isLoading && (
+      {fetchError && !isLoadingBookings && (
         <div role="alert" className="alert alert-warning">
           <span>{fetchError}</span>
         </div>
       )}
 
-      {/* Loading Skeleton */}
-      {isLoading && (
+      {isLoadingBookings ? (
         <div className="space-y-3">
           {Array.from({ length: 3 }).map((_, idx) => (
             <div
@@ -2316,353 +3102,167 @@ export function DashboardClient() {
             />
           ))}
         </div>
-      )}
+      ) : !fetchError && bookings.length === 0 ? (
+        <div className="rounded-box border border-base-300 bg-base-200 px-6 py-14 text-center">
+          <h3 className="text-lg font-semibold">No bookings found</h3>
+          <p className="mt-1 text-sm text-base-content/70">
+            Browse available sports venues and reserve your first slot.
+          </p>
+          <Link href="/facilities" className="btn btn-primary btn-sm mt-5">
+            Explore Facilities
+          </Link>
+        </div>
+      ) : !fetchError ? (
+        <div className="space-y-3">
+          {bookings.map((booking) => {
+            const isBusy = busyId === booking._id;
+            const isPaying = payingId === booking._id;
+            const statusMeta = STATUS_META[booking.status] ?? {
+              label: booking.status,
+              badge: "badge-ghost",
+            };
+            const paymentMeta = booking.payment_status
+              ? PAYMENT_META[booking.payment_status]
+              : null;
 
-      {/* BOOKINGS TABS (My Bookings, Venue Requests, Admin All Bookings) */}
-      {!isLoading && !fetchError && isBookingTab && (
-        <>
-          {bookings.length === 0 ? (
-            <div className="rounded-box border border-base-300 bg-base-200 px-6 py-14 text-center">
-              <h3 className="text-lg font-semibold">
-                {activeTab === "my-bookings"
-                  ? "No bookings yet"
-                  : activeTab === "owner-bookings"
-                    ? "No incoming venue requests"
-                    : "No platform bookings match this filter"}
-              </h3>
-              <p className="mt-1 text-sm text-base-content/70">
-                {activeTab === "my-bookings"
-                  ? "Browse available sports venues and reserve your first slot."
-                  : activeTab === "owner-bookings"
-                    ? "When players book slots at your listed venues, requests will appear here."
-                    : "New booking requests across all venues will appear here for approval."}
-              </p>
-              {activeTab !== "admin-bookings" && (
-                <Link
-                  href={
-                    activeTab === "my-bookings"
-                      ? "/facilities"
-                      : "/facilities/new"
-                  }
-                  className="btn btn-primary btn-sm mt-5"
-                >
-                  {activeTab === "my-bookings"
-                    ? "Explore Facilities"
-                    : "List a Facility"}
-                </Link>
-              )}
-            </div>
-          ) : (
-            <div className="space-y-3">
-              {bookings.map((booking) => {
-                const isBusy = busyId === booking._id;
-                const canConfirm =
-                  (activeTab === "owner-bookings" ||
-                    activeTab === "admin-bookings") &&
-                  booking.status === "pending";
-                const canCancel = booking.status !== "cancelled";
+            const canPay = booking.status === "pending_payment";
+            const canCancel =
+              booking.status !== "cancelled" && booking.status !== "expired";
 
-                return (
-                  <article
-                    key={booking._id}
-                    className="flex flex-col justify-between gap-4 rounded-box border border-base-300 bg-base-100 p-5 md:flex-row md:items-center"
-                  >
-                    <div className="space-y-2">
-                      <div className="flex flex-wrap items-center gap-2">
-                        <Link
-                          href={`/facilities/${booking.facility_id}`}
-                          className="text-lg font-bold hover:text-primary"
-                        >
-                          {booking.facility_name}
-                        </Link>
-                        <span
-                          className={`badge badge-sm font-semibold capitalize ${STATUS_BADGE_CLASS[booking.status]}`}
-                        >
-                          {booking.status}
-                        </span>
-                      </div>
+            const paidAmount = booking.paid_amount ?? 0;
+            const dueAmount =
+              booking.due_amount ??
+              Math.max(0, booking.total_price - paidAmount);
+            const advanceAmount =
+              booking.advance_amount ?? Math.round(booking.total_price * 0.3);
 
-                      <div className="flex flex-wrap items-center gap-x-5 gap-y-1 text-sm text-base-content/75">
-                        <span className="inline-flex items-center gap-1.5">
-                          <Calendar className="h-4 w-4 text-primary" />
-                          {booking.booking_date}
-                        </span>
-                        <span className="inline-flex items-center gap-1.5">
-                          <Clock className="h-4 w-4 text-primary" />
-                          {booking.time_slot} ({booking.hours} hr)
-                        </span>
-                        {activeTab !== "my-bookings" && (
-                          <span className="text-xs text-base-content/65">
-                            Player:{" "}
-                            <strong className="text-base-content">
-                              {booking.user_email}
-                            </strong>
-                          </span>
-                        )}
-                      </div>
-                    </div>
-
-                    <div className="flex flex-wrap items-center justify-between gap-4 border-t border-base-300 pt-3 md:border-t-0 md:pt-0">
-                      <div className="text-left md:text-right">
-                        <p className="text-xs text-base-content/60">Total</p>
-                        <p className="text-lg font-extrabold text-primary">
-                          à§³{booking.total_price.toLocaleString()}
-                        </p>
-                      </div>
-
-                      <div className="flex items-center gap-2">
-                        {canConfirm && (
-                          <button
-                            type="button"
-                            disabled={isBusy}
-                            onClick={() =>
-                              handleUpdateBookingStatus(
-                                booking._id,
-                                "confirmed",
-                              )
-                            }
-                            className="btn btn-success btn-sm gap-1"
-                          >
-                            {isBusy ? (
-                              <span className="loading loading-spinner loading-xs" />
-                            ) : (
-                              <MdCheck className="h-4 w-4" />
-                            )}
-                            Confirm
-                          </button>
-                        )}
-
-                        {canCancel && (
-                          <button
-                            type="button"
-                            disabled={isBusy}
-                            onClick={() =>
-                              handleUpdateBookingStatus(
-                                booking._id,
-                                "cancelled",
-                              )
-                            }
-                            className="btn btn-outline btn-error btn-sm gap-1"
-                          >
-                            {isBusy ? (
-                              <span className="loading loading-spinner loading-xs" />
-                            ) : (
-                              <MdClose className="h-4 w-4" />
-                            )}
-                            Cancel
-                          </button>
-                        )}
-                      </div>
-                    </div>
-                  </article>
-                );
-              })}
-
-              {pagination && pagination.totalPages > 1 && (
-                <div className="flex items-center justify-between pt-3 text-sm">
-                  <span className="text-base-content/70">
-                    Page {pagination.page} of {pagination.totalPages} (
-                    {pagination.total} total)
-                  </span>
-                  <div className="join">
-                    <button
-                      type="button"
-                      disabled={page <= 1}
-                      onClick={() => setPage((p) => Math.max(1, p - 1))}
-                      className="btn btn-sm join-item border border-base-300 bg-base-100"
+            return (
+              <article
+                key={booking._id}
+                className="flex flex-col justify-between gap-4 rounded-box border border-base-300 bg-base-100 p-5 md:flex-row md:items-center"
+              >
+                <div className="space-y-2">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <Link
+                      href={`/facilities/${booking.facility_id}`}
+                      className="text-lg font-bold hover:text-primary"
                     >
-                      <MdChevronLeft className="h-4 w-4" />
-                      Prev
-                    </button>
-                    <button
-                      type="button"
-                      disabled={page >= pagination.totalPages}
-                      onClick={() =>
-                        setPage((p) => Math.min(pagination.totalPages, p + 1))
-                      }
-                      className="btn btn-sm join-item border border-base-300 bg-base-100"
+                      {booking.facility_name}
+                    </Link>
+                    <span
+                      className={`badge badge-sm font-semibold ${statusMeta.badge}`}
                     >
-                      Next
-                      <MdChevronRight className="h-4 w-4" />
-                    </button>
+                      {statusMeta.label}
+                    </span>
+                    {paymentMeta && (
+                      <span className={`badge badge-xs ${paymentMeta.badge}`}>
+                        {paymentMeta.label}
+                      </span>
+                    )}
+                  </div>
+
+                  <div className="flex flex-wrap items-center gap-x-5 gap-y-1 text-sm text-base-content/75">
+                    <span className="inline-flex items-center gap-1.5">
+                      <Calendar className="h-4 w-4 text-primary" />
+                      {booking.booking_date}
+                    </span>
+                    <span className="inline-flex items-center gap-1.5">
+                      <Clock className="h-4 w-4 text-primary" />
+                      {booking.time_slot} ({booking.hours} hr)
+                    </span>
+                    {booking.tran_id && (
+                      <span className="font-mono text-xs text-base-content/60">
+                        Trx: {booking.tran_id}
+                      </span>
+                    )}
                   </div>
                 </div>
-              )}
-            </div>
-          )}
-        </>
-      )}
 
-      {/* FACILITIES TABS (My Facilities & Admin All Venues) */}
-      {!isLoading && !fetchError && !isBookingTab && (
-        <>
-          {facilitiesList.length === 0 ? (
-            <div className="rounded-box border border-base-300 bg-base-200 px-6 py-14 text-center">
-              <h3 className="text-lg font-semibold">
-                {activeTab === "my-facilities"
-                  ? "You haven't listed any venues yet"
-                  : "No venues on the platform yet"}
-              </h3>
-              <p className="mt-1 text-sm text-base-content/70">
-                Publish a turf, court, pool, or arena to start accepting online
-                slot bookings.
-              </p>
-              <Link
-                href="/facilities/new"
-                className="btn btn-primary btn-sm mt-5"
-              >
-                List a Facility
-              </Link>
-            </div>
-          ) : (
-            <div className="space-y-4">
-              <div className="grid gap-5 md:grid-cols-2">
-                {facilitiesList.map((facility) => {
-                  const isBusy = busyId === facility._id;
-                  const isConfirming = confirmDeleteId === facility._id;
-
-                  return (
-                    <article
-                      key={facility._id}
-                      className="overflow-hidden rounded-box border border-base-300 bg-base-100"
-                    >
-                      <div className="grid sm:grid-cols-12">
-                        <div className="relative h-44 bg-base-200 sm:col-span-5 sm:h-full">
-                          <Image
-                            src={facility.image}
-                            alt={facility.name}
-                            fill
-                            sizes="(max-width: 640px) 100vw, 240px"
-                            className="object-cover"
-                          />
-                          <span className="badge badge-primary badge-xs absolute top-2.5 left-2.5 font-semibold">
-                            {facility.facility_type}
-                          </span>
-                        </div>
-
-                        <div className="flex flex-col justify-between gap-3 p-4 sm:col-span-7">
-                          <div>
-                            <h3 className="line-clamp-1 text-base font-bold">
-                              {facility.name}
-                            </h3>
-                            <p className="mt-1 flex items-center gap-1 text-xs text-base-content/70">
-                              <MapPin className="h-3.5 w-3.5 shrink-0 text-primary" />
-                              <span className="truncate">
-                                {facility.location}
-                              </span>
-                            </p>
-                            {activeTab === "admin-facilities" && (
-                              <p className="mt-1 truncate text-xs text-base-content/60">
-                                Owner: {facility.owner_email}
-                              </p>
-                            )}
-                            <div className="mt-2 flex flex-wrap gap-3 text-xs text-base-content/70">
-                              <span className="font-bold text-primary">
-                                à§³{facility.price_per_hour.toLocaleString()}/hr
-                              </span>
-                              <span className="inline-flex items-center gap-1">
-                                <Persons className="h-3.5 w-3.5" />
-                                {facility.capacity}
-                              </span>
-                              <span>{facility.booking_count} bookings</span>
-                            </div>
-                          </div>
-
-                          <div className="flex flex-wrap items-center gap-2 border-t border-base-300 pt-3">
-                            <Link
-                              href={`/facilities/${facility._id}`}
-                              className="btn btn-ghost btn-xs gap-1"
-                            >
-                              <MdOpenInNew className="h-3.5 w-3.5" />
-                              View
-                            </Link>
-                            <Link
-                              href={`/facilities/${facility._id}/edit`}
-                              className="btn btn-outline btn-xs gap-1 border-base-300"
-                            >
-                              <MdEdit className="h-3.5 w-3.5" />
-                              Edit
-                            </Link>
-
-                            {isConfirming ? (
-                              <div className="ml-auto flex items-center gap-1.5">
-                                <button
-                                  type="button"
-                                  disabled={isBusy}
-                                  onClick={() =>
-                                    handleDeleteFacility(facility._id)
-                                  }
-                                  className="btn btn-error btn-xs"
-                                >
-                                  {isBusy ? (
-                                    <span className="loading loading-spinner loading-xs" />
-                                  ) : (
-                                    "Confirm"
-                                  )}
-                                </button>
-                                <button
-                                  type="button"
-                                  disabled={isBusy}
-                                  onClick={() => setConfirmDeleteId(null)}
-                                  className="btn btn-ghost btn-xs"
-                                >
-                                  Cancel
-                                </button>
-                              </div>
-                            ) : (
-                              <button
-                                type="button"
-                                onClick={() => setConfirmDeleteId(facility._id)}
-                                className="btn btn-ghost btn-xs ml-auto gap-1 text-error"
-                              >
-                                <MdDeleteOutline className="h-4 w-4" />
-                                Delete
-                              </button>
-                            )}
-                          </div>
-                        </div>
-                      </div>
-                    </article>
-                  );
-                })}
-              </div>
-
-              {activeTab === "admin-facilities" &&
-                pagination &&
-                pagination.totalPages > 1 && (
-                  <div className="flex items-center justify-between pt-2 text-sm">
-                    <span className="text-base-content/70">
-                      Page {pagination.page} of {pagination.totalPages} (
-                      {pagination.total} venues)
-                    </span>
-                    <div className="join">
-                      <button
-                        type="button"
-                        disabled={page <= 1}
-                        onClick={() => setPage((p) => Math.max(1, p - 1))}
-                        className="btn btn-sm join-item border border-base-300 bg-base-100"
-                      >
-                        <MdChevronLeft className="h-4 w-4" />
-                        Prev
-                      </button>
-                      <button
-                        type="button"
-                        disabled={page >= pagination.totalPages}
-                        onClick={() =>
-                          setPage((p) => Math.min(pagination.totalPages, p + 1))
-                        }
-                        className="btn btn-sm join-item border border-base-300 bg-base-100"
-                      >
-                        Next
-                        <MdChevronRight className="h-4 w-4" />
-                      </button>
-                    </div>
+                <div className="flex flex-wrap items-center justify-between gap-4 border-t border-base-300 pt-3 md:border-t-0 md:pt-0">
+                  <div className="text-left md:text-right">
+                    <p className="text-xs text-base-content/60">
+                      Total à§³{booking.total_price.toLocaleString()}
+                    </p>
+                    <p className="text-base font-extrabold text-primary">
+                      Paid: à§³{paidAmount.toLocaleString()}
+                    </p>
+                    {dueAmount > 0 && booking.status === "confirmed" && (
+                      <p className="text-xs text-base-content/70">
+                        Due at venue: à§³{dueAmount.toLocaleString()}
+                      </p>
+                    )}
                   </div>
-                )}
+
+                  <div className="flex items-center gap-2">
+                    {canPay && (
+                      <button
+                        type="button"
+                        disabled={isPaying || isBusy}
+                        onClick={() => handleResumePayment(booking._id)}
+                        className="btn btn-primary btn-sm gap-1"
+                      >
+                        {isPaying ? (
+                          <span className="loading loading-spinner loading-xs" />
+                        ) : (
+                          <MdPayment className="h-4 w-4" />
+                        )}
+                        Pay à§³{advanceAmount.toLocaleString()}
+                      </button>
+                    )}
+
+                    {canCancel && (
+                      <button
+                        type="button"
+                        disabled={isBusy || isPaying}
+                        onClick={() => handleCancelBooking(booking._id)}
+                        className="btn btn-outline btn-error btn-sm gap-1"
+                      >
+                        {isBusy ? (
+                          <span className="loading loading-spinner loading-xs" />
+                        ) : (
+                          <MdClose className="h-4 w-4" />
+                        )}
+                        Cancel
+                      </button>
+                    )}
+                  </div>
+                </div>
+              </article>
+            );
+          })}
+
+          {pagination && pagination.totalPages > 1 && (
+            <div className="flex items-center justify-between pt-3 text-sm">
+              <span className="text-base-content/70">
+                Page {pagination.page} of {pagination.totalPages} (
+                {pagination.total} total)
+              </span>
+              <div className="join">
+                <button
+                  type="button"
+                  disabled={page <= 1}
+                  onClick={() => setPage((p) => Math.max(1, p - 1))}
+                  className="btn btn-sm join-item border border-base-300 bg-base-100"
+                >
+                  <MdChevronLeft className="h-4 w-4" />
+                  Prev
+                </button>
+                <button
+                  type="button"
+                  disabled={page >= pagination.totalPages}
+                  onClick={() =>
+                    setPage((p) => Math.min(pagination.totalPages, p + 1))
+                  }
+                  className="btn btn-sm join-item border border-base-300 bg-base-100"
+                >
+                  Next
+                  <MdChevronRight className="h-4 w-4" />
+                </button>
+              </div>
             </div>
           )}
-        </>
-      )}
+        </div>
+      ) : null}
     </div>
   );
 }
@@ -2706,15 +3306,19 @@ export function AdminOnlyGate({ children }: { children: ReactNode }) {
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import toast from "react-hot-toast";
-import { Calendar, CircleCheck, Clock } from "@gravity-ui/icons";
+import { Calendar, Clock } from "@gravity-ui/icons";
+import { MdLock, MdPayment, MdPhone } from "react-icons/md";
 import { useSession } from "@/lib/auth-client";
-import { ApiError, bookingsApi } from "@/lib/api";
-import { syncExpressAuthCookie } from "@/lib/express-auth-sync";
+import { useRole } from "@/components/providers/RoleProvider";
+import { ApiError, bookingsApi, paymentsApi } from "@/lib/api";
+import { withAuthRetry } from "@/lib/express-auth-sync";
 import type { Facility } from "@/types/api";
 
 type BookingPanelProps = {
   facility: Facility;
 };
+
+const ADVANCE_RATE = 0.3;
 
 function getTodayDateString(): string {
   const now = new Date();
@@ -2749,8 +3353,14 @@ function estimateSlotHours(slot: string): number {
   return Number(((end - start) / 60).toFixed(2));
 }
 
+function estimateAdvanceAmount(totalPrice: number): number {
+  const thirtyPercent = Math.round(totalPrice * ADVANCE_RATE);
+  return Math.min(totalPrice, Math.max(10, thirtyPercent));
+}
+
 export function BookingPanel({ facility }: BookingPanelProps) {
   const { data: session, isPending: isSessionPending } = useSession();
+  const { isAdmin } = useRole();
 
   const [today] = useState<string>(() => getTodayDateString());
   const [bookingDate, setBookingDate] = useState<string>(() =>
@@ -2759,11 +3369,13 @@ export function BookingPanel({ facility }: BookingPanelProps) {
   const [bookedSlots, setBookedSlots] = useState<string[]>([]);
   const [loadedDate, setLoadedDate] = useState<string | null>(null);
   const [selectedSlot, setSelectedSlot] = useState<string>("");
+  const [phone, setPhone] = useState<string>("");
   const [isSubmitting, setIsSubmitting] = useState(false);
-  const [lastBookedSummary, setLastBookedSummary] = useState<{
+  const [heldBooking, setHeldBooking] = useState<{
+    id: string;
     date: string;
     slot: string;
-    totalPrice: number;
+    advanceAmount: number;
   } | null>(null);
 
   const isLoadingSlots = loadedDate !== bookingDate;
@@ -2795,15 +3407,29 @@ export function BookingPanel({ facility }: BookingPanelProps) {
     user?.email.toLowerCase() === facility.owner_email.toLowerCase();
 
   const estimatedHours = selectedSlot ? estimateSlotHours(selectedSlot) : 0;
-  const estimatedTotal = Math.round(estimatedHours * facility.price_per_hour);
+  const estimatedTotal = Math.max(
+    10,
+    Math.round(estimatedHours * facility.price_per_hour),
+  );
+  const estimatedAdvance = selectedSlot
+    ? estimateAdvanceAmount(estimatedTotal)
+    : 0;
+  const estimatedDueAtVenue = Math.max(0, estimatedTotal - estimatedAdvance);
 
   const handleDateChange = (nextDate: string) => {
     setBookingDate(nextDate);
     setSelectedSlot("");
-    setLastBookedSummary(null);
+    setHeldBooking(null);
   };
 
-  const handleBookSlot = async () => {
+  const startGatewayCheckout = async (bookingId: string) => {
+    const paymentRes = await withAuthRetry(() =>
+      paymentsApi.init(bookingId, phone.trim() || undefined),
+    );
+    window.location.href = paymentRes.url;
+  };
+
+  const handleBookAndPay = async () => {
     if (!selectedSlot) {
       toast.error("Select an available time slot first.");
       return;
@@ -2811,47 +3437,59 @@ export function BookingPanel({ facility }: BookingPanelProps) {
 
     setIsSubmitting(true);
 
-    const submitBooking = () =>
-      bookingsApi.create({
-        facility_id: facility._id,
-        booking_date: bookingDate,
-        time_slot: selectedSlot,
-      });
-
     try {
-      let response;
-      try {
-        response = await submitBooking();
-      } catch (err) {
-        if (err instanceof ApiError && err.status === 401) {
-          const resynced = await syncExpressAuthCookie();
-          if (resynced) {
-            response = await submitBooking();
-          } else {
-            throw err;
-          }
-        } else {
-          throw err;
-        }
-      }
+      const bookingRes = await withAuthRetry(() =>
+        bookingsApi.create({
+          facility_id: facility._id,
+          booking_date: bookingDate,
+          time_slot: selectedSlot,
+        }),
+      );
 
-      toast.success("Booking submitted! Track it in your dashboard.");
+      const created = bookingRes.data;
+      const advance = created.advance_amount ?? estimatedAdvance;
+
       setBookedSlots((prev) =>
         prev.includes(selectedSlot) ? prev : [...prev, selectedSlot],
       );
-      setLastBookedSummary({
-        date: response.data.booking_date,
-        slot: response.data.time_slot,
-        totalPrice: response.data.total_price,
+      setHeldBooking({
+        id: created._id,
+        date: created.booking_date,
+        slot: created.time_slot,
+        advanceAmount: advance,
       });
-      setSelectedSlot("");
+
+      toast.loading("Redirecting to SSLCommerz checkout...", {
+        id: "sslcz-redirect",
+      });
+
+      await startGatewayCheckout(created._id);
     } catch (err) {
+      toast.dismiss("sslcz-redirect");
       const message =
         err instanceof ApiError
           ? err.message
-          : "Could not complete booking. Please try again.";
+          : "Could not start checkout. Please try again.";
       toast.error(message);
-    } finally {
+      setIsSubmitting(false);
+    }
+  };
+
+  const handleRetryPayment = async () => {
+    if (!heldBooking) return;
+    setIsSubmitting(true);
+    try {
+      toast.loading("Redirecting to SSLCommerz checkout...", {
+        id: "sslcz-redirect",
+      });
+      await startGatewayCheckout(heldBooking.id);
+    } catch (err) {
+      toast.dismiss("sslcz-redirect");
+      toast.error(
+        err instanceof ApiError
+          ? err.message
+          : "Could not open payment gateway.",
+      );
       setIsSubmitting(false);
     }
   };
@@ -2865,9 +3503,7 @@ export function BookingPanel({ facility }: BookingPanelProps) {
           </span>
           <span className="text-sm text-base-content/60"> / hour</span>
         </div>
-        <span className="badge badge-outline badge-sm">
-          {facility.available_slots.length} slots/day
-        </span>
+        <span className="badge badge-outline badge-sm">30% advance</span>
       </div>
 
       {/* Date Picker */}
@@ -2907,7 +3543,10 @@ export function BookingPanel({ facility }: BookingPanelProps) {
                 key={slot}
                 type="button"
                 disabled={isBooked || isLoadingSlots}
-                onClick={() => setSelectedSlot(slot)}
+                onClick={() => {
+                  setSelectedSlot(slot);
+                  setHeldBooking(null);
+                }}
                 className={
                   isBooked
                     ? "btn btn-sm justify-between border border-base-300 bg-base-200 text-base-content/40 line-through"
@@ -2926,22 +3565,42 @@ export function BookingPanel({ facility }: BookingPanelProps) {
         </div>
       </div>
 
-      {/* Price Summary */}
-      {selectedSlot && (
-        <div className="mt-5 rounded-lg border border-base-300 bg-base-200 p-3.5 text-sm">
-          <div className="flex justify-between">
-            <span className="text-base-content/70">Date</span>
-            <span className="font-medium">{bookingDate}</span>
-          </div>
-          <div className="mt-1 flex justify-between">
-            <span className="text-base-content/70">Slot</span>
-            <span className="font-medium">{selectedSlot}</span>
-          </div>
-          <div className="mt-2 flex justify-between border-t border-base-300 pt-2 font-bold">
-            <span>Estimated Total ({estimatedHours} hr)</span>
-            <span className="text-primary">
-              à§³{estimatedTotal.toLocaleString()}
+      {/* Contact Phone + Advance Price Breakdown */}
+      {selectedSlot && !isOwner && user && (
+        <div className="mt-5 space-y-3">
+          <label className="block">
+            <span className="mb-1.5 flex items-center gap-1.5 text-xs font-semibold text-base-content/75">
+              <MdPhone className="h-3.5 w-3.5 text-primary" />
+              Phone Number (for payment receipt)
             </span>
+            <input
+              type="tel"
+              value={phone}
+              onChange={(e) => setPhone(e.target.value)}
+              placeholder="017XXXXXXXX"
+              className="input input-bordered input-sm w-full bg-base-100"
+            />
+          </label>
+
+          <div className="rounded-lg border border-base-300 bg-base-200 p-3.5 text-sm">
+            <div className="flex justify-between">
+              <span className="text-base-content/70">
+                Slot Total ({estimatedHours} hr)
+              </span>
+              <span className="font-medium">
+                à§³{estimatedTotal.toLocaleString()}
+              </span>
+            </div>
+            <div className="mt-1.5 flex justify-between font-bold">
+              <span>Advance Due Now (30%)</span>
+              <span className="text-primary">
+                à§³{estimatedAdvance.toLocaleString()}
+              </span>
+            </div>
+            <div className="mt-1 flex justify-between border-t border-base-300 pt-1.5 text-xs text-base-content/70">
+              <span>Pay remaining at venue</span>
+              <span>à§³{estimatedDueAtVenue.toLocaleString()}</span>
+            </div>
           </div>
         </div>
       )}
@@ -2963,53 +3622,78 @@ export function BookingPanel({ facility }: BookingPanelProps) {
             </p>
           </div>
         ) : isOwner ? (
-          <div className="space-y-3 rounded-lg border border-base-300 bg-base-200 p-4 text-sm">
+          <div className="space-y-2.5 rounded-lg border border-base-300 bg-base-200 p-4 text-sm">
             <p className="font-medium">You manage this venue.</p>
             <p className="text-xs text-base-content/70">
-              Manage incoming bookings or edit slots from your owner dashboard.
+              Review incoming bookings or update slots and pricing from Admin.
             </p>
-            <Link href="/dashboard" className="btn btn-outline btn-sm w-full">
-              Open Dashboard
-            </Link>
+            <div className="flex flex-col gap-2 pt-1">
+              {isAdmin && (
+                <Link
+                  href={`/facilities/${facility._id}/edit`}
+                  className="btn btn-primary btn-sm w-full"
+                >
+                  Edit Facility
+                </Link>
+              )}
+              <Link
+                href={isAdmin ? "/admin" : "/dashboard"}
+                className="btn btn-outline btn-sm w-full"
+              >
+                {isAdmin ? "Open Admin Panel" : "Open Dashboard"}
+              </Link>
+            </div>
           </div>
         ) : (
-          <button
-            type="button"
-            disabled={!selectedSlot || isSubmitting || isLoadingSlots}
-            onClick={handleBookSlot}
-            className="btn btn-primary w-full"
-          >
-            {isSubmitting ? (
-              <span className="loading loading-spinner loading-sm" />
-            ) : selectedSlot ? (
-              "Confirm Booking Request"
-            ) : (
-              "Select a Slot to Book"
-            )}
-          </button>
+          <div className="space-y-2">
+            <button
+              type="button"
+              disabled={!selectedSlot || isSubmitting || isLoadingSlots}
+              onClick={handleBookAndPay}
+              className="btn btn-primary w-full gap-1.5"
+            >
+              {isSubmitting ? (
+                <span className="loading loading-spinner loading-sm" />
+              ) : selectedSlot ? (
+                <>
+                  <MdPayment className="h-4 w-4" />
+                  Pay à§³{estimatedAdvance.toLocaleString()} Advance &amp; Book
+                </>
+              ) : (
+                "Select a Slot to Book"
+              )}
+            </button>
+            <p className="flex items-center justify-center gap-1 text-[11px] text-base-content/60">
+              <MdLock className="h-3 w-3" />
+              Slot held for 15 mins â€¢ Secured by SSLCommerz
+            </p>
+          </div>
         )}
       </div>
 
-      {/* Confirmation Notice */}
-      {lastBookedSummary && (
+      {/* Fallback if hold succeeded but redirect failed */}
+      {heldBooking && !isSubmitting && (
         <div
           role="status"
-          className="mt-4 rounded-lg border border-success bg-base-200 p-3.5 text-sm"
+          className="mt-4 rounded-lg border border-warning bg-base-200 p-3.5 text-sm"
         >
-          <p className="flex items-center gap-1.5 font-semibold text-success">
-            <CircleCheck className="h-4 w-4 shrink-0" />
-            Booking Request Created
-          </p>
+          <p className="font-semibold text-warning">Slot Held for 15 Minutes</p>
           <p className="mt-1 text-xs text-base-content/80">
-            {lastBookedSummary.date} â€¢ {lastBookedSummary.slot} â€¢ à§³
-            {lastBookedSummary.totalPrice.toLocaleString()}
+            {heldBooking.date} â€¢ {heldBooking.slot} â€¢ Advance: à§³
+            {heldBooking.advanceAmount.toLocaleString()}
           </p>
-          <Link
-            href="/dashboard"
-            className="link link-primary mt-2 inline-block text-xs font-semibold"
-          >
-            View in My Dashboard â†’
-          </Link>
+          <div className="mt-2.5 flex items-center gap-2">
+            <button
+              type="button"
+              onClick={handleRetryPayment}
+              className="btn btn-primary btn-xs"
+            >
+              Retry Checkout
+            </button>
+            <Link href="/dashboard" className="link link-primary text-xs">
+              Open Dashboard â†’
+            </Link>
+          </div>
         </div>
       )}
     </aside>
@@ -4609,8 +5293,8 @@ export async function FeaturedFacilities() {
     return (
       <div className="rounded-box border border-base-300 bg-base-200/40 p-10 text-center">
         <p className="font-medium">No facilities listed yet.</p>
-        <Link href="/facilities/new" className="btn btn-primary btn-sm mt-4">
-          List the first facility
+        <Link href="/contact" className="btn btn-primary btn-sm mt-4">
+          Contact Us to List a Venue
         </Link>
       </div>
     );
@@ -4751,11 +5435,11 @@ export function SportsMarquee() {
 import Link from "next/link";
 import {
   MdAccessTime,
+  MdArrowOutward,
   MdEmail,
   MdLocationOn,
   MdPhone,
   MdSportsSoccer,
-  MdArrowOutward,
 } from "react-icons/md";
 import {
   FaFacebookF,
@@ -4770,8 +5454,8 @@ const POPULAR_AREAS = ["Dhanmondi", "Banani", "Uttara", "Gulshan", "Mirpur"];
 const PLATFORM_LINKS = [
   { label: "Browse Facilities", href: "/facilities" },
   { label: "How It Works", href: "/#how-it-works" },
-  { label: "List Your Venue", href: "/facilities/new" },
   { label: "Booking Dashboard", href: "/dashboard" },
+  { label: "Partner With Us", href: "/contact" },
 ];
 
 const SOCIAL_LINKS = [
@@ -4911,14 +5595,17 @@ export function Footer() {
         <div className="mx-auto flex max-w-7xl flex-col items-center justify-between gap-3 px-4 py-4 text-xs text-base-content/65 sm:flex-row">
           <p>Â© {year} SportNest. All rights reserved.</p>
           <div className="flex flex-wrap items-center gap-5">
-            <Link href="/facilities" className="link link-hover">
-              Venues
+            <Link href="/privacy" className="link link-hover">
+              Privacy
             </Link>
-            <Link href="/dashboard" className="link link-hover">
-              My Bookings
+            <Link href="/terms" className="link link-hover">
+              Terms
             </Link>
-            <Link href="/facilities/new" className="link link-hover">
-              Partner With Us
+            <Link href="/sitemap" className="link link-hover">
+              Sitemap
+            </Link>
+            <Link href="/contact" className="link link-hover">
+              Contact
             </Link>
           </div>
         </div>
@@ -5251,12 +5938,16 @@ export function AuthSyncProvider() {
 import {
   createContext,
   useContext,
-  useSyncExternalStore,
+  useEffect,
+  useState,
   type ReactNode,
 } from "react";
 import { useSession } from "@/lib/auth-client";
+import { authApi } from "@/lib/api";
+import { withAuthRetry } from "@/lib/express-auth-sync";
+import type { UserRole } from "@/types/api";
 
-type Role = "user" | "admin" | null;
+type Role = UserRole | null;
 
 type RoleContextValue = {
   isAdmin: boolean;
@@ -5270,103 +5961,54 @@ const RoleContext = createContext<RoleContextValue>({
   isLoadingRole: true,
 });
 
-// ---- External role cache ------------------------------------------------
-// We keep the resolved role in a module-level store. Each user email has
-// its own cache slot so switching accounts doesn't show the wrong link.
-
-const cache = new Map<string, Role>();
-const listeners = new Set<() => void>();
-
-function notify() {
-  listeners.forEach((l) => l());
-}
-
-function subscribe(listener: () => void) {
-  listeners.add(listener);
-  return () => {
-    listeners.delete(listener);
-  };
-}
-
-function getRoleFor(email: string): Role | undefined {
-  return cache.get(email);
-}
-
-function setRoleFor(email: string, role: Role) {
-  cache.set(email, role);
-  notify();
-}
-
-// Kick off a fetch for a given email â€” safe to call repeatedly; it dedupes
-// while a request is in flight, then falls back to the cached value.
-const inFlight = new Set<string>();
-
-function ensureRoleFetched(email: string) {
-  if (!email) return;
-  if (cache.has(email)) return;
-  if (inFlight.has(email)) return;
-
-  inFlight.add(email);
-
-  fetch(
-    `${(process.env.NEXT_PUBLIC_API_URL || "http://localhost:5006").replace(/\/+$/, "")}/auth/me`,
-    { credentials: "include", cache: "no-store" },
-  )
-    .then(async (res) => {
-      if (res.status === 401) {
-        setRoleFor(email, null);
-        return;
-      }
-      if (res.status === 403) {
-        setRoleFor(email, "user");
-        return;
-      }
-      if (!res.ok) throw new Error(`HTTP ${res.status}`);
-      const data = (await res.json()) as { user?: { role?: Role } };
-      setRoleFor(email, data.user?.role === "admin" ? "admin" : "user");
-    })
-    .catch(() => {
-      // Treat transient failures as "user" so we don't spam the server.
-      // A refresh will retry once and eventually settle.
-      setRoleFor(email, "user");
-    })
-    .finally(() => {
-      inFlight.delete(email);
-    });
-}
-
-// ---- Provider -----------------------------------------------------------
-
 export function RoleProvider({ children }: { children: ReactNode }) {
   const { data: session, isPending } = useSession();
-  const userEmail = session?.user?.email ?? "";
+  const userEmail = session?.user?.email?.toLowerCase() ?? "";
 
-  // Synchronously read the current role during render. If it isn't cached
-  // yet, this returns null / "loading" and schedules a background fetch â€”
-  // but *no setState is ever called in an effect*.
-  const role = useSyncExternalStore(
-    subscribe,
-    () => (userEmail ? (getRoleFor(userEmail) ?? null) : null),
-    () => null, // SSR: always null
-  );
+  const [resolved, setResolved] = useState<{
+    email: string;
+    role: Role;
+  } | null>(null);
 
-  // Kick off the fetch during render, which is safe because it's a pure
-  // "ensure this side-effect has been scheduled" check. The promise resolves
-  // later and calls setRoleFor(), which notifies useSyncExternalStore,
-  // which re-renders this component with the fetched role â€” no effect needed.
-  if (!isPending && userEmail) {
-    ensureRoleFetched(userEmail);
-  }
+  useEffect(() => {
+    if (isPending || !userEmail) return;
+
+    let cancelled = false;
+
+    const loadRole = async () => {
+      try {
+        const res = await withAuthRetry(() => authApi.getMe());
+        if (cancelled) return;
+        setResolved({
+          email: userEmail,
+          role: res.user.role === "admin" ? "admin" : "user",
+        });
+      } catch {
+        if (cancelled) return;
+        setResolved({ email: userEmail, role: "user" });
+      }
+    };
+
+    void loadRole();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [isPending, userEmail]);
 
   const isLoadingRole =
-    Boolean(userEmail) && role === null && !cache.has(userEmail);
-  const settledRole: Role = userEmail ? role : null;
+    isPending || (Boolean(userEmail) && resolved?.email !== userEmail);
+
+  const role: Role =
+    !isPending && userEmail && resolved?.email === userEmail
+      ? resolved.role
+      : null;
 
   return (
     <RoleContext.Provider
       value={{
-        isAdmin: settledRole === "admin",
-        role: settledRole,
+        isAdmin: role === "admin",
+        role,
         isLoadingRole,
       }}
     >
@@ -5424,247 +6066,204 @@ export function ThemeToggle() {
 }
 
 ===== D:\PH\Full Stack\SportNest\sportnest-client\src\lib\api.ts =====
-import type {
-  ApiResponse,
-  AuthUser,
-  Booking,
-  BookingQueryParams,
-  CreateBookingPayload,
-  CreateFacilityPayload,
-  Facility,
-  FacilityQueryParams,
-  PaginatedApiResponse,
-  UpdateFacilityPayload,
-  AdminStats,
-  CustomerStats,
-  OwnerStats,
-} from "@/types/api";
+export const FACILITY_TYPES = [
+  "Football Turf",
+  "Cricket Pitch",
+  "Badminton Court",
+  "Basketball Court",
+  "Tennis Court",
+  "Swimming Pool",
+  "Indoor Arena",
+  "Gym & Fitness",
+] as const;
 
-const API_URL = (
-  process.env.NEXT_PUBLIC_API_URL || "http://localhost:5006"
-).replace(/\/+$/, "");
+export type FacilityType = (typeof FACILITY_TYPES)[number];
 
-export class ApiError extends Error {
-  status: number;
-  errors?: Array<{ path?: (string | number)[]; message: string }>;
+export const FACILITY_AMENITIES = [
+  "Floodlights",
+  "Parking",
+  "Locker Room",
+  "Drinking Water",
+  "Washroom",
+  "First Aid",
+  "Air Conditioning",
+  "Equipment Rental",
+  "Spectator Seating",
+  "Wi-Fi",
+] as const;
 
-  constructor(
-    message: string,
-    status: number,
-    errors?: Array<{ path?: (string | number)[]; message: string }>,
-  ) {
-    super(message);
-    this.name = "ApiError";
-    this.status = status;
-    this.errors = errors;
-  }
-}
+export type FacilityAmenity = (typeof FACILITY_AMENITIES)[number];
 
-type RequestOptions = {
-  method?: "GET" | "POST" | "PATCH" | "PUT" | "DELETE";
-  body?: unknown;
-  bearerToken?: string | null;
-  cache?: RequestCache;
+export type BookingStatus =
+  | "pending_payment"
+  | "pending"
+  | "confirmed"
+  | "cancelled"
+  | "expired";
+
+export type PaymentStatus =
+  | "unpaid"
+  | "advance_paid"
+  | "paid"
+  | "failed"
+  | "cancelled"
+  | "expired";
+
+export type FacilitySort = "newest" | "price_asc" | "price_desc" | "popular";
+
+export type UserRole = "user" | "admin";
+
+export type AuthUser = {
+  id: string;
+  email: string;
+  name?: string;
+  role?: UserRole;
 };
 
-async function apiFetch<T>(
-  endpoint: string,
-  options: RequestOptions = {},
-): Promise<T> {
-  const { method = "GET", body, bearerToken, cache = "no-store" } = options;
-
-  const headers: Record<string, string> = {};
-
-  if (body !== undefined) {
-    headers["Content-Type"] = "application/json";
-  }
-
-  if (bearerToken) {
-    headers.Authorization = `Bearer ${bearerToken}`;
-  }
-
-  const response = await fetch(`${API_URL}${endpoint}`, {
-    method,
-    headers,
-    body: body !== undefined ? JSON.stringify(body) : undefined,
-    credentials: "include",
-    cache,
-  });
-
-  const payload = await response.json().catch(() => null);
-
-  if (!response.ok) {
-    throw new ApiError(
-      payload?.message || `Request failed with status ${response.status}`,
-      response.status,
-      payload?.errors,
-    );
-  }
-
-  return payload as T;
-}
-
-const buildQueryString = (
-  params: Record<string, string | number | string[] | undefined>,
-): string => {
-  const searchParams = new URLSearchParams();
-
-  for (const [key, value] of Object.entries(params)) {
-    if (value === undefined || value === "") continue;
-
-    if (Array.isArray(value)) {
-      if (value.length > 0) {
-        searchParams.set(key, value.join(","));
-      }
-    } else {
-      searchParams.set(key, String(value));
-    }
-  }
-
-  const query = searchParams.toString();
-  return query ? `?${query}` : "";
+export type Facility = {
+  _id: string;
+  name: string;
+  facility_type: FacilityType;
+  image: string;
+  images?: string[];
+  amenities?: FacilityAmenity[];
+  location: string;
+  price_per_hour: number;
+  capacity: number;
+  available_slots: string[];
+  description: string;
+  owner_email: string;
+  booking_count: number;
+  created_at: string;
+  updated_at?: string;
 };
 
-export const authApi = {
-  getMe: (bearerToken?: string | null) =>
-    apiFetch<{ success: true; user: AuthUser }>("/auth/me", { bearerToken }),
+export type Booking = {
+  _id: string;
+  facility_id: string;
+  facility_name: string;
+  facility_type?: string;
+  user_email: string;
+  user_name?: string;
+  booking_date: string;
+  time_slot: string;
+  hours: number;
+  total_price: number;
+  advance_amount?: number;
+  paid_amount?: number;
+  due_amount?: number;
+  status: BookingStatus;
+  payment_status?: PaymentStatus;
+  tran_id?: string;
+  bank_tran_id?: string | null;
+  card_type?: string | null;
+  hold_expires_at?: string;
+  paid_at?: string;
+  created_at: string;
 };
 
-export const facilitiesApi = {
-  list: (params: FacilityQueryParams = {}) => {
-    const query = buildQueryString({
-      search: params.search,
-      facility_type: params.facility_type,
-      min_price: params.min_price,
-      max_price: params.max_price,
-      sort: params.sort,
-      page: params.page,
-      limit: params.limit,
-    });
-
-    return apiFetch<PaginatedApiResponse<Facility>>(`/facilities${query}`);
-  },
-
-  getById: (id: string) => apiFetch<ApiResponse<Facility>>(`/facilities/${id}`),
-
-  getMyFacilities: (bearerToken?: string | null) =>
-    apiFetch<ApiResponse<Facility[]>>("/facilities/my-facilities", {
-      bearerToken,
-    }),
-
-  create: (payload: CreateFacilityPayload, bearerToken?: string | null) =>
-    apiFetch<ApiResponse<Facility>>("/facilities", {
-      method: "POST",
-      body: payload,
-      bearerToken,
-    }),
-
-  update: (
-    id: string,
-    payload: UpdateFacilityPayload,
-    bearerToken?: string | null,
-  ) =>
-    apiFetch<ApiResponse<Facility>>(`/facilities/${id}`, {
-      method: "PATCH",
-      body: payload,
-      bearerToken,
-    }),
-
-  remove: (id: string, bearerToken?: string | null) =>
-    apiFetch<{ success: true; message: string }>(`/facilities/${id}`, {
-      method: "DELETE",
-      bearerToken,
-    }),
+export type PaginationMeta = {
+  total: number;
+  page: number;
+  limit: number;
+  totalPages: number;
 };
 
-export const bookingsApi = {
-  create: (payload: CreateBookingPayload, bearerToken?: string | null) =>
-    apiFetch<ApiResponse<Booking>>("/bookings", {
-      method: "POST",
-      body: payload,
-      bearerToken,
-    }),
-
-  getMyBookings: (
-    params: BookingQueryParams = {},
-    bearerToken?: string | null,
-  ) => {
-    const query = buildQueryString({
-      status: params.status,
-      page: params.page,
-      limit: params.limit,
-    });
-
-    return apiFetch<PaginatedApiResponse<Booking>>(
-      `/bookings/my-bookings${query}`,
-      { bearerToken },
-    );
-  },
-
-  getOwnerBookings: (
-    params: BookingQueryParams = {},
-    bearerToken?: string | null,
-  ) => {
-    const query = buildQueryString({
-      status: params.status,
-      page: params.page,
-      limit: params.limit,
-    });
-
-    return apiFetch<PaginatedApiResponse<Booking>>(
-      `/bookings/owner-bookings${query}`,
-      { bearerToken },
-    );
-  },
-
-  getAllAdmin: (
-    params: BookingQueryParams = {},
-    bearerToken?: string | null,
-  ) => {
-    const query = buildQueryString({
-      status: params.status,
-      page: params.page,
-      limit: params.limit,
-    });
-
-    return apiFetch<PaginatedApiResponse<Booking>>(
-      `/bookings/admin/all${query}`,
-      { bearerToken },
-    );
-  },
-
-  getBookedSlots: (facilityId: string, bookingDate: string) => {
-    const query = buildQueryString({ booking_date: bookingDate });
-    return apiFetch<ApiResponse<string[]>>(
-      `/bookings/booked-slots/${facilityId}${query}`,
-    );
-  },
-
-  updateStatus: (
-    id: string,
-    status: "confirmed" | "cancelled",
-    bearerToken?: string | null,
-  ) =>
-    apiFetch<ApiResponse<Booking>>(`/bookings/${id}/status`, {
-      method: "PATCH",
-      body: { status },
-      bearerToken,
-    }),
+export type ApiResponse<T> = {
+  success: true;
+  data: T;
+  message?: string;
 };
 
-export const statsApi = {
-  admin: (windowDays: 7 | 30 | 90 = 30) =>
-    apiFetch<{ success: true; data: AdminStats }>(
-      `/stats/admin?window=${windowDays}`,
-    ),
+export type PaginatedApiResponse<T> = {
+  success: true;
+  data: T[];
+  pagination: PaginationMeta;
+};
 
-  owner: (windowDays: 7 | 30 | 90 = 30) =>
-    apiFetch<{ success: true; data: OwnerStats }>(
-      `/stats/owner?window=${windowDays}`,
-    ),
+export type CreateFacilityPayload = {
+  name: string;
+  facility_type: FacilityType;
+  image: string;
+  images?: string[];
+  amenities?: FacilityAmenity[];
+  location: string;
+  price_per_hour: number;
+  capacity: number;
+  available_slots: string[];
+  description: string;
+};
 
-  customer: () =>
-    apiFetch<{ success: true; data: CustomerStats }>(`/stats/customer`),
+export type UpdateFacilityPayload = Partial<CreateFacilityPayload>;
+
+export type FacilityQueryParams = {
+  search?: string;
+  facility_type?: FacilityType[];
+  min_price?: number;
+  max_price?: number;
+  sort?: FacilitySort;
+  page?: number;
+  limit?: number;
+};
+
+export type CreateBookingPayload = {
+  facility_id: string;
+  booking_date: string;
+  time_slot: string;
+};
+
+export type BookingQueryParams = {
+  status?: BookingStatus;
+  page?: number;
+  limit?: number;
+};
+
+export type AdminStats = {
+  window: number;
+  kpis: {
+    totalRevenue: number;
+    dueAtVenue: number;
+    pendingApprovals: number;
+    confirmedBookings: number;
+    activeVenues: number;
+    totalBookings: number;
+  };
+  trend: Array<{ date: string; bookings: number; revenue: number }>;
+  bySport: Array<{ sport: string; count: number; revenue: number }>;
+  topVenues: Array<{
+    facility_id: string;
+    name: string;
+    bookings: number;
+    revenue: number;
+  }>;
+};
+
+export type OwnerStats = {
+  window: number;
+  kpis: {
+    totalRevenue: number;
+    dueAtVenue: number;
+    confirmedBookings: number;
+    pendingBookings: number;
+    totalFacilities: number;
+  };
+  topFacilities: Array<{
+    facility_id: string;
+    name: string;
+    bookings: number;
+    revenue: number;
+  }>;
+};
+
+export type CustomerStats = {
+  kpis: {
+    upcomingMatches: number;
+    totalHoursPlayed: number;
+    totalSpent: number;
+    dueAtVenue: number;
+    totalBookings: number;
+  };
+  monthlyActivity: Array<{ month: string; count: number; spent: number }>;
 };
 
 ===== D:\PH\Full Stack\SportNest\sportnest-client\src\lib\auth.ts =====
@@ -5732,10 +6331,9 @@ export const { signIn, signUp, signOut, useSession } = authClient;
 
 ===== D:\PH\Full Stack\SportNest\sportnest-client\src\lib\express-auth-sync.ts =====
 import { authClient } from "@/lib/auth-client";
+import { ApiError } from "@/lib/api";
 
-const API_URL = (
-  process.env.NEXT_PUBLIC_API_URL || "http://localhost:5006"
-).replace(/\/+$/, "");
+const API_BASE = "/api/backend";
 
 export const syncExpressAuthCookie = async (): Promise<boolean> => {
   const { data, error } = await authClient.token();
@@ -5744,7 +6342,7 @@ export const syncExpressAuthCookie = async (): Promise<boolean> => {
     return false;
   }
 
-  const response = await fetch(`${API_URL}/auth/jwt`, {
+  const response = await fetch(`${API_BASE}/auth/jwt`, {
     method: "POST",
     credentials: "include",
     headers: {
@@ -5757,7 +6355,7 @@ export const syncExpressAuthCookie = async (): Promise<boolean> => {
 
 export const clearExpressAuthCookie = async (): Promise<void> => {
   try {
-    await fetch(`${API_URL}/auth/logout`, {
+    await fetch(`${API_BASE}/auth/logout`, {
       method: "POST",
       credentials: "include",
     });
@@ -5770,6 +6368,20 @@ export const signOutEverywhere = async (): Promise<void> => {
   await clearExpressAuthCookie();
   await authClient.signOut();
 };
+
+export async function withAuthRetry<T>(request: () => Promise<T>): Promise<T> {
+  try {
+    return await request();
+  } catch (err) {
+    if (err instanceof ApiError && err.status === 401) {
+      const synced = await syncExpressAuthCookie();
+      if (synced) {
+        return await request();
+      }
+    }
+    throw err;
+  }
+}
 
 ===== D:\PH\Full Stack\SportNest\sportnest-client\src\lib\server-auth.ts =====
 import { headers } from "next/headers";
@@ -5794,9 +6406,9 @@ export const getServerBearerToken = async (): Promise<string | null> => {
 };
 
 ===== D:\PH\Full Stack\SportNest\sportnest-client\src\lib\uploads.ts =====
-const API_URL = (
-  process.env.NEXT_PUBLIC_API_URL || "http://localhost:5006"
-).replace(/\/+$/, "");
+import { syncExpressAuthCookie } from "@/lib/express-auth-sync";
+
+const API_BASE = "/api/backend";
 
 export type UploadedImage = {
   url: string;
@@ -5805,18 +6417,29 @@ export type UploadedImage = {
   height: number;
 };
 
-export async function uploadImages(files: File[]): Promise<UploadedImage[]> {
-  if (files.length === 0) return [];
-  if (files.length > 6) throw new Error("Max 6 images per upload.");
-
+async function postFormData(files: File[]): Promise<Response> {
   const form = new FormData();
   for (const file of files) form.append("files", file);
 
-  const response = await fetch(`${API_URL}/uploads`, {
+  return fetch(`${API_BASE}/uploads`, {
     method: "POST",
     body: form,
     credentials: "include",
   });
+}
+
+export async function uploadImages(files: File[]): Promise<UploadedImage[]> {
+  if (files.length === 0) return [];
+  if (files.length > 6) throw new Error("Max 6 images per upload.");
+
+  let response = await postFormData(files);
+
+  if (response.status === 401) {
+    const synced = await syncExpressAuthCookie();
+    if (synced) {
+      response = await postFormData(files);
+    }
+  }
 
   const payload = await response.json().catch(() => null);
 
@@ -5829,13 +6452,26 @@ export async function uploadImages(files: File[]): Promise<UploadedImage[]> {
 
 export async function deleteUploadedImage(publicId: string): Promise<void> {
   if (!publicId) return;
+
+  const url = `${API_BASE}/uploads?publicId=${encodeURIComponent(publicId)}`;
+
   try {
-    await fetch(`${API_URL}/uploads/${encodeURIComponent(publicId)}`, {
+    const res = await fetch(url, {
       method: "DELETE",
       credentials: "include",
     });
+
+    if (res.status === 401) {
+      const synced = await syncExpressAuthCookie();
+      if (synced) {
+        await fetch(url, {
+          method: "DELETE",
+          credentials: "include",
+        });
+      }
+    }
   } catch {
-    // silent â€” orphaned images are a maintenance concern, not user-facing
+    // Best-effort cleanup
   }
 }
 

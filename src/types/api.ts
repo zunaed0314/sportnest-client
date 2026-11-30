@@ -26,7 +26,20 @@ export const FACILITY_AMENITIES = [
 
 export type FacilityAmenity = (typeof FACILITY_AMENITIES)[number];
 
-export type BookingStatus = "pending" | "confirmed" | "cancelled";
+export type BookingStatus =
+  | "pending_payment"
+  | "pending"
+  | "confirmed"
+  | "cancelled"
+  | "expired";
+
+export type PaymentStatus =
+  | "unpaid"
+  | "advance_paid"
+  | "paid"
+  | "failed"
+  | "cancelled"
+  | "expired";
 
 export type FacilitySort = "newest" | "price_asc" | "price_desc" | "popular";
 
@@ -61,12 +74,23 @@ export type Booking = {
   _id: string;
   facility_id: string;
   facility_name: string;
+  facility_type?: string;
   user_email: string;
+  user_name?: string;
   booking_date: string;
   time_slot: string;
   hours: number;
   total_price: number;
+  advance_amount?: number;
+  paid_amount?: number;
+  due_amount?: number;
   status: BookingStatus;
+  payment_status?: PaymentStatus;
+  tran_id?: string;
+  bank_tran_id?: string | null;
+  card_type?: string | null;
+  hold_expires_at?: string;
+  paid_at?: string;
   created_at: string;
 };
 
@@ -126,12 +150,11 @@ export type BookingQueryParams = {
   limit?: number;
 };
 
-// ===== Stats (Batch 2) =====
-
 export type AdminStats = {
   window: number;
   kpis: {
     totalRevenue: number;
+    dueAtVenue: number;
     pendingApprovals: number;
     confirmedBookings: number;
     activeVenues: number;
@@ -151,6 +174,7 @@ export type OwnerStats = {
   window: number;
   kpis: {
     totalRevenue: number;
+    dueAtVenue: number;
     confirmedBookings: number;
     pendingBookings: number;
     totalFacilities: number;
@@ -168,6 +192,7 @@ export type CustomerStats = {
     upcomingMatches: number;
     totalHoursPlayed: number;
     totalSpent: number;
+    dueAtVenue: number;
     totalBookings: number;
   };
   monthlyActivity: Array<{ month: string; count: number; spent: number }>;

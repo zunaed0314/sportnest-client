@@ -1,6 +1,7 @@
 "use client";
 
 import {
+  MdAccountBalanceWallet,
   MdAttachMoney,
   MdEventAvailable,
   MdSportsSoccer,
@@ -19,8 +20,8 @@ export function CustomerSummaryCards({
 }: CustomerSummaryCardsProps) {
   if (loading || !kpis) {
     return (
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-        {Array.from({ length: 3 }).map((_, i) => (
+      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+        {Array.from({ length: 4 }).map((_, i) => (
           <div key={i} className="skeleton h-28 rounded-box" />
         ))}
       </div>
@@ -28,7 +29,7 @@ export function CustomerSummaryCards({
   }
 
   return (
-    <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+    <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
       <KpiCard
         label="Upcoming Matches"
         value={kpis.upcomingMatches.toLocaleString()}
@@ -44,11 +45,18 @@ export function CustomerSummaryCards({
         accent="success"
       />
       <KpiCard
-        label="Total Spent"
+        label="Advance Paid"
         value={`৳${kpis.totalSpent.toLocaleString()}`}
         hint={`${kpis.totalBookings} booking(s) total`}
         Icon={MdAttachMoney}
         accent="warning"
+      />
+      <KpiCard
+        label="Due at Venue"
+        value={`৳${(kpis.dueAtVenue ?? 0).toLocaleString()}`}
+        hint="Remaining balance on arrival"
+        Icon={MdAccountBalanceWallet}
+        accent="neutral"
       />
     </div>
   );

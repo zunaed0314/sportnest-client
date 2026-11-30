@@ -21,15 +21,23 @@ const SERVER_API_URL = (
 const getApiBaseUrl = (): string =>
   typeof window === "undefined" ? SERVER_API_URL : "/api/backend";
 
+export type ApiValidationIssue = {
+  path?: (string | number)[];
+  message: string;
+};
+
+export type InitPaymentResponse = {
+  success: true;
+  url: string;
+  tran_id: string;
+  advance_amount: number;
+};
+
 export class ApiError extends Error {
   status: number;
-  errors?: Array<{ path?: (string | number)[]; message: string }>;
+  errors?: ApiValidationIssue[];
 
-  constructor(
-    message: string,
-    status: number,
-    errors?: Array<{ path?: (string | number)[]; message: string }>,
-  ) {
+  constructor(message: string, status: number, errors?: ApiValidationIssue[]) {
     super(message);
     this.name = "ApiError";
     this.status = status;
@@ -42,13 +50,20 @@ type RequestOptions = {
   body?: unknown;
   bearerToken?: string | null;
   cache?: RequestCache;
+  signal?: AbortSignal;
 };
 
 async function apiFetch<T>(
   endpoint: string,
   options: RequestOptions = {},
 ): Promise<T> {
-  const { method = "GET", body, bearerToken, cache = "no-store" } = options;
+  const {
+    method = "GET",
+    body,
+    bearerToken,
+    cache = "no-store",
+    signal,
+  } = options;
 
   const headers: Record<string, string> = {};
 
@@ -66,6 +81,7 @@ async function apiFetch<T>(
     body: body !== undefined ? JSON.stringify(body) : undefined,
     credentials: "include",
     cache,
+    signal,
   });
 
   const payload = await response.json().catch(() => null);
@@ -243,7 +259,22 @@ export const statsApi = {
     ),
 
   customer: (bearerToken?: string | null) =>
-    apiFetch<{ success: true; data: CustomerStats }>(`/stats/customer`, {
+    apiFetch<{ success: true; data: CustomerStats }>("/stats/customer", {
       bearerToken,
     }),
+};
+
+export const paymentsApi = {
+  init: (bookingId: string, cusPhone?: string, bearerToken?: string | null) => {
+    const cleanedPhone = cusPhone?.trim();
+
+    return apiFetch<InitPaymentResponse>("/payments/init", {
+      method: "POST",
+      body: {
+        booking_id: bookingId,
+        ...(cleanedPhone ? { cus_phone: cleanedPhone } : {}),
+      },
+      bearerToken,
+    });
+  },
 };

@@ -3,16 +3,19 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import toast from "react-hot-toast";
-import { Calendar, CircleCheck, Clock } from "@gravity-ui/icons";
+import { Calendar, Clock } from "@gravity-ui/icons";
+import { MdLock, MdPayment, MdPhone } from "react-icons/md";
 import { useSession } from "@/lib/auth-client";
 import { useRole } from "@/components/providers/RoleProvider";
-import { ApiError, bookingsApi } from "@/lib/api";
+import { ApiError, bookingsApi, paymentsApi } from "@/lib/api";
 import { withAuthRetry } from "@/lib/express-auth-sync";
 import type { Facility } from "@/types/api";
 
 type BookingPanelProps = {
   facility: Facility;
 };
+
+const ADVANCE_RATE = 0.3;
 
 function getTodayDateString(): string {
   const now = new Date();
@@ -47,6 +50,11 @@ function estimateSlotHours(slot: string): number {
   return Number(((end - start) / 60).toFixed(2));
 }
 
+function estimateAdvanceAmount(totalPrice: number): number {
+  const thirtyPercent = Math.round(totalPrice * ADVANCE_RATE);
+  return Math.min(totalPrice, Math.max(10, thirtyPercent));
+}
+
 export function BookingPanel({ facility }: BookingPanelProps) {
   const { data: session, isPending: isSessionPending } = useSession();
   const { isAdmin } = useRole();
@@ -58,11 +66,13 @@ export function BookingPanel({ facility }: BookingPanelProps) {
   const [bookedSlots, setBookedSlots] = useState<string[]>([]);
   const [loadedDate, setLoadedDate] = useState<string | null>(null);
   const [selectedSlot, setSelectedSlot] = useState<string>("");
+  const [phone, setPhone] = useState<string>("");
   const [isSubmitting, setIsSubmitting] = useState(false);
-  const [lastBookedSummary, setLastBookedSummary] = useState<{
+  const [heldBooking, setHeldBooking] = useState<{
+    id: string;
     date: string;
     slot: string;
-    totalPrice: number;
+    advanceAmount: number;
   } | null>(null);
 
   const isLoadingSlots = loadedDate !== bookingDate;
@@ -94,15 +104,29 @@ export function BookingPanel({ facility }: BookingPanelProps) {
     user?.email.toLowerCase() === facility.owner_email.toLowerCase();
 
   const estimatedHours = selectedSlot ? estimateSlotHours(selectedSlot) : 0;
-  const estimatedTotal = Math.round(estimatedHours * facility.price_per_hour);
+  const estimatedTotal = Math.max(
+    10,
+    Math.round(estimatedHours * facility.price_per_hour),
+  );
+  const estimatedAdvance = selectedSlot
+    ? estimateAdvanceAmount(estimatedTotal)
+    : 0;
+  const estimatedDueAtVenue = Math.max(0, estimatedTotal - estimatedAdvance);
 
   const handleDateChange = (nextDate: string) => {
     setBookingDate(nextDate);
     setSelectedSlot("");
-    setLastBookedSummary(null);
+    setHeldBooking(null);
   };
 
-  const handleBookSlot = async () => {
+  const startGatewayCheckout = async (bookingId: string) => {
+    const paymentRes = await withAuthRetry(() =>
+      paymentsApi.init(bookingId, phone.trim() || undefined),
+    );
+    window.location.assign(paymentRes.url);
+  };
+
+  const handleBookAndPay = async () => {
     if (!selectedSlot) {
       toast.error("Select an available time slot first.");
       return;
@@ -111,7 +135,7 @@ export function BookingPanel({ facility }: BookingPanelProps) {
     setIsSubmitting(true);
 
     try {
-      const response = await withAuthRetry(() =>
+      const bookingRes = await withAuthRetry(() =>
         bookingsApi.create({
           facility_id: facility._id,
           booking_date: bookingDate,
@@ -119,23 +143,50 @@ export function BookingPanel({ facility }: BookingPanelProps) {
         }),
       );
 
-      toast.success("Booking submitted! Track it in your dashboard.");
+      const created = bookingRes.data;
+      const advance = created.advance_amount ?? estimatedAdvance;
+
       setBookedSlots((prev) =>
         prev.includes(selectedSlot) ? prev : [...prev, selectedSlot],
       );
-      setLastBookedSummary({
-        date: response.data.booking_date,
-        slot: response.data.time_slot,
-        totalPrice: response.data.total_price,
+      setHeldBooking({
+        id: created._id,
+        date: created.booking_date,
+        slot: created.time_slot,
+        advanceAmount: advance,
       });
-      setSelectedSlot("");
+
+      toast.loading("Redirecting to SSLCommerz checkout...", {
+        id: "sslcz-redirect",
+      });
+
+      await startGatewayCheckout(created._id);
     } catch (err) {
+      toast.dismiss("sslcz-redirect");
       const message =
         err instanceof ApiError
           ? err.message
-          : "Could not complete booking. Please try again.";
+          : "Could not start checkout. Please try again.";
       toast.error(message);
-    } finally {
+      setIsSubmitting(false);
+    }
+  };
+
+  const handleRetryPayment = async () => {
+    if (!heldBooking) return;
+    setIsSubmitting(true);
+    try {
+      toast.loading("Redirecting to SSLCommerz checkout...", {
+        id: "sslcz-redirect",
+      });
+      await startGatewayCheckout(heldBooking.id);
+    } catch (err) {
+      toast.dismiss("sslcz-redirect");
+      toast.error(
+        err instanceof ApiError
+          ? err.message
+          : "Could not open payment gateway.",
+      );
       setIsSubmitting(false);
     }
   };
@@ -149,9 +200,7 @@ export function BookingPanel({ facility }: BookingPanelProps) {
           </span>
           <span className="text-sm text-base-content/60"> / hour</span>
         </div>
-        <span className="badge badge-outline badge-sm">
-          {facility.available_slots.length} slots/day
-        </span>
+        <span className="badge badge-outline badge-sm">30% advance</span>
       </div>
 
       {/* Date Picker */}
@@ -191,7 +240,10 @@ export function BookingPanel({ facility }: BookingPanelProps) {
                 key={slot}
                 type="button"
                 disabled={isBooked || isLoadingSlots}
-                onClick={() => setSelectedSlot(slot)}
+                onClick={() => {
+                  setSelectedSlot(slot);
+                  setHeldBooking(null);
+                }}
                 className={
                   isBooked
                     ? "btn btn-sm justify-between border border-base-300 bg-base-200 text-base-content/40 line-through"
@@ -210,22 +262,42 @@ export function BookingPanel({ facility }: BookingPanelProps) {
         </div>
       </div>
 
-      {/* Price Summary */}
-      {selectedSlot && (
-        <div className="mt-5 rounded-lg border border-base-300 bg-base-200 p-3.5 text-sm">
-          <div className="flex justify-between">
-            <span className="text-base-content/70">Date</span>
-            <span className="font-medium">{bookingDate}</span>
-          </div>
-          <div className="mt-1 flex justify-between">
-            <span className="text-base-content/70">Slot</span>
-            <span className="font-medium">{selectedSlot}</span>
-          </div>
-          <div className="mt-2 flex justify-between border-t border-base-300 pt-2 font-bold">
-            <span>Estimated Total ({estimatedHours} hr)</span>
-            <span className="text-primary">
-              ৳{estimatedTotal.toLocaleString()}
+      {/* Contact Phone + Advance Price Breakdown */}
+      {selectedSlot && !isOwner && user && (
+        <div className="mt-5 space-y-3">
+          <label className="block">
+            <span className="mb-1.5 flex items-center gap-1.5 text-xs font-semibold text-base-content/75">
+              <MdPhone className="h-3.5 w-3.5 text-primary" />
+              Phone Number (for payment receipt)
             </span>
+            <input
+              type="tel"
+              value={phone}
+              onChange={(e) => setPhone(e.target.value)}
+              placeholder="017XXXXXXXX"
+              className="input input-bordered input-sm w-full bg-base-100"
+            />
+          </label>
+
+          <div className="rounded-lg border border-base-300 bg-base-200 p-3.5 text-sm">
+            <div className="flex justify-between">
+              <span className="text-base-content/70">
+                Slot Total ({estimatedHours} hr)
+              </span>
+              <span className="font-medium">
+                ৳{estimatedTotal.toLocaleString()}
+              </span>
+            </div>
+            <div className="mt-1.5 flex justify-between font-bold">
+              <span>Advance Due Now (30%)</span>
+              <span className="text-primary">
+                ৳{estimatedAdvance.toLocaleString()}
+              </span>
+            </div>
+            <div className="mt-1 flex justify-between border-t border-base-300 pt-1.5 text-xs text-base-content/70">
+              <span>Pay remaining at venue</span>
+              <span>৳{estimatedDueAtVenue.toLocaleString()}</span>
+            </div>
           </div>
         </div>
       )}
@@ -270,43 +342,55 @@ export function BookingPanel({ facility }: BookingPanelProps) {
             </div>
           </div>
         ) : (
-          <button
-            type="button"
-            disabled={!selectedSlot || isSubmitting || isLoadingSlots}
-            onClick={handleBookSlot}
-            className="btn btn-primary w-full"
-          >
-            {isSubmitting ? (
-              <span className="loading loading-spinner loading-sm" />
-            ) : selectedSlot ? (
-              "Confirm Booking Request"
-            ) : (
-              "Select a Slot to Book"
-            )}
-          </button>
+          <div className="space-y-2">
+            <button
+              type="button"
+              disabled={!selectedSlot || isSubmitting || isLoadingSlots}
+              onClick={handleBookAndPay}
+              className="btn btn-primary w-full gap-1.5"
+            >
+              {isSubmitting ? (
+                <span className="loading loading-spinner loading-sm" />
+              ) : selectedSlot ? (
+                <>
+                  <MdPayment className="h-4 w-4" />
+                  Pay ৳{estimatedAdvance.toLocaleString()} Advance &amp; Book
+                </>
+              ) : (
+                "Select a Slot to Book"
+              )}
+            </button>
+            <p className="flex items-center justify-center gap-1 text-[11px] text-base-content/60">
+              <MdLock className="h-3 w-3" />
+              Slot held for 15 mins • Secured by SSLCommerz
+            </p>
+          </div>
         )}
       </div>
 
-      {/* Confirmation Notice */}
-      {lastBookedSummary && (
+      {/* Fallback if hold succeeded but redirect failed */}
+      {heldBooking && !isSubmitting && (
         <div
           role="status"
-          className="mt-4 rounded-lg border border-success bg-base-200 p-3.5 text-sm"
+          className="mt-4 rounded-lg border border-warning bg-base-200 p-3.5 text-sm"
         >
-          <p className="flex items-center gap-1.5 font-semibold text-success">
-            <CircleCheck className="h-4 w-4 shrink-0" />
-            Booking Request Created
-          </p>
+          <p className="font-semibold text-warning">Slot Held for 15 Minutes</p>
           <p className="mt-1 text-xs text-base-content/80">
-            {lastBookedSummary.date} • {lastBookedSummary.slot} • ৳
-            {lastBookedSummary.totalPrice.toLocaleString()}
+            {heldBooking.date} • {heldBooking.slot} • Advance: ৳
+            {heldBooking.advanceAmount.toLocaleString()}
           </p>
-          <Link
-            href="/dashboard"
-            className="link link-primary mt-2 inline-block text-xs font-semibold"
-          >
-            View in My Dashboard →
-          </Link>
+          <div className="mt-2.5 flex items-center gap-2">
+            <button
+              type="button"
+              onClick={handleRetryPayment}
+              className="btn btn-primary btn-xs"
+            >
+              Retry Checkout
+            </button>
+            <Link href="/dashboard" className="link link-primary text-xs">
+              Open Dashboard →
+            </Link>
+          </div>
         </div>
       )}
     </aside>

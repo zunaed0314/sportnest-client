@@ -27,6 +27,7 @@ import type {
   BookingStatus,
   Facility,
   PaginationMeta,
+  PaymentStatus,
 } from "@/types/api";
 import { KpiCard } from "./KpiCard";
 import { BookingsTrendChart } from "./BookingsTrendChart";
@@ -41,15 +42,28 @@ type Window = (typeof WINDOWS)[number];
 
 const STATUS_FILTERS: Array<{ value: StatusFilter; label: string }> = [
   { value: "all", label: "All" },
+  { value: "pending_payment", label: "Awaiting Payment" },
   { value: "pending", label: "Pending" },
   { value: "confirmed", label: "Confirmed" },
   { value: "cancelled", label: "Cancelled" },
+  { value: "expired", label: "Expired" },
 ];
 
-const STATUS_BADGE_CLASS: Record<BookingStatus, string> = {
-  pending: "badge-warning",
-  confirmed: "badge-success",
-  cancelled: "badge-error",
+const STATUS_META: Record<BookingStatus, { label: string; badge: string }> = {
+  pending_payment: { label: "Awaiting Payment", badge: "badge-warning" },
+  pending: { label: "Pending", badge: "badge-warning" },
+  confirmed: { label: "Confirmed", badge: "badge-success" },
+  cancelled: { label: "Cancelled", badge: "badge-error" },
+  expired: { label: "Expired", badge: "badge-ghost" },
+};
+
+const PAYMENT_META: Record<PaymentStatus, { label: string; badge: string }> = {
+  unpaid: { label: "Unpaid Hold", badge: "badge-outline badge-warning" },
+  advance_paid: { label: "Advance Paid", badge: "badge-outline badge-success" },
+  paid: { label: "Paid in Full", badge: "badge-outline badge-success" },
+  failed: { label: "Failed", badge: "badge-outline badge-error" },
+  cancelled: { label: "Cancelled", badge: "badge-outline" },
+  expired: { label: "Expired", badge: "badge-outline" },
 };
 
 export function AdminDashboard() {
@@ -176,7 +190,6 @@ export function AdminDashboard() {
 
   return (
     <div className="space-y-6">
-      {/* Top Bar: Tabs + Add Facility CTA */}
       <div className="flex flex-wrap items-center justify-between gap-4 border-b border-base-300 pb-4">
         <div className="flex flex-wrap gap-2">
           <button
@@ -193,7 +206,7 @@ export function AdminDashboard() {
             className={tabClass("bookings")}
           >
             <MdPending className="h-4 w-4" />
-            Booking Approvals
+            Bookings &amp; Payments
           </button>
           <button
             type="button"
@@ -214,7 +227,6 @@ export function AdminDashboard() {
         </Link>
       </div>
 
-      {/* Error Alert */}
       {error && !isLoading && (
         <div role="alert" className="alert alert-warning">
           <span>{error}</span>
@@ -226,7 +238,7 @@ export function AdminDashboard() {
         <div className="space-y-6">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <p className="text-sm text-base-content/70">
-              Platform-wide performance overview.
+              Platform-wide verified payments &amp; booking overview.
             </p>
             <div className="flex gap-1.5">
               {WINDOWS.map((w) => (
@@ -259,16 +271,16 @@ export function AdminDashboard() {
             <>
               <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
                 <KpiCard
-                  label="Total Revenue"
+                  label="Collected Revenue"
                   value={`৳${stats.kpis.totalRevenue.toLocaleString()}`}
-                  hint={`Last ${stats.window} days`}
+                  hint={`Verified online • Last ${stats.window}d`}
                   Icon={MdAttachMoney}
                   accent="success"
                 />
                 <KpiCard
-                  label="Pending Approvals"
+                  label="Pending / Holds"
                   value={stats.kpis.pendingApprovals.toLocaleString()}
-                  hint="Action needed"
+                  hint="Unpaid 15m holds or pending"
                   Icon={MdPending}
                   accent="warning"
                 />
@@ -298,21 +310,27 @@ export function AdminDashboard() {
               <div className="grid gap-5 lg:grid-cols-2">
                 <TopVenuesChart data={stats.topVenues} />
                 <div className="rounded-box border border-base-300 bg-base-100 p-5 shadow-sm">
-                  <h3 className="text-sm font-bold">Quick Actions</h3>
+                  <h3 className="text-sm font-bold">Payment Summary</h3>
                   <ul className="mt-3 space-y-2 text-sm text-base-content/80">
                     <li>
-                      <strong>{stats.kpis.totalBookings}</strong> bookings in
-                      the last {stats.window} days.
+                      <strong>{stats.kpis.totalBookings}</strong> bookings
+                      created in the last {stats.window} days.
                     </li>
                     <li>
                       <strong>
                         ৳{stats.kpis.totalRevenue.toLocaleString()}
                       </strong>{" "}
-                      gross booking value (confirmed + pending).
+                      verified advance payments collected via SSLCommerz.
                     </li>
                     <li>
-                      <strong>{stats.kpis.pendingApprovals}</strong> bookings
-                      waiting for approval.
+                      <strong>
+                        ৳{(stats.kpis.dueAtVenue ?? 0).toLocaleString()}
+                      </strong>{" "}
+                      remaining balance to collect at venues.
+                    </li>
+                    <li>
+                      <strong>{stats.kpis.pendingApprovals}</strong> active
+                      unpaid holds / pending requests.
                     </li>
                   </ul>
                   {stats.kpis.pendingApprovals > 0 && (
@@ -320,12 +338,12 @@ export function AdminDashboard() {
                       type="button"
                       onClick={() => {
                         setActiveTab("bookings");
-                        setStatusFilter("pending");
+                        setStatusFilter("pending_payment");
                         setPage(1);
                       }}
                       className="btn btn-primary btn-sm mt-5"
                     >
-                      Review Pending Requests ({stats.kpis.pendingApprovals})
+                      View Active Holds ({stats.kpis.pendingApprovals})
                     </button>
                   )}
                 </div>
@@ -335,7 +353,7 @@ export function AdminDashboard() {
         </div>
       )}
 
-      {/* TAB 2: BOOKING APPROVALS */}
+      {/* TAB 2: BOOKINGS & PAYMENTS */}
       {activeTab === "bookings" && (
         <div className="space-y-4">
           <div className="flex flex-wrap items-center gap-2">
@@ -371,16 +389,32 @@ export function AdminDashboard() {
             <div className="rounded-box border border-base-300 bg-base-200 px-6 py-14 text-center">
               <h3 className="text-lg font-semibold">No bookings found</h3>
               <p className="mt-1 text-sm text-base-content/70">
-                New player booking requests matching this filter will appear
-                here.
+                Player bookings matching this filter will appear here.
               </p>
             </div>
           ) : !error ? (
             <div className="space-y-3">
               {bookings.map((booking) => {
                 const isBusy = busyId === booking._id;
-                const canConfirm = booking.status === "pending";
-                const canCancel = booking.status !== "cancelled";
+                const statusMeta = STATUS_META[booking.status] ?? {
+                  label: booking.status,
+                  badge: "badge-ghost",
+                };
+                const paymentMeta = booking.payment_status
+                  ? PAYMENT_META[booking.payment_status]
+                  : null;
+
+                const canConfirm =
+                  booking.status === "pending" ||
+                  booking.status === "pending_payment";
+                const canCancel =
+                  booking.status !== "cancelled" &&
+                  booking.status !== "expired";
+
+                const paidAmount = booking.paid_amount ?? 0;
+                const dueAmount =
+                  booking.due_amount ??
+                  Math.max(0, booking.total_price - paidAmount);
 
                 return (
                   <article
@@ -396,10 +430,17 @@ export function AdminDashboard() {
                           {booking.facility_name}
                         </Link>
                         <span
-                          className={`badge badge-sm font-semibold capitalize ${STATUS_BADGE_CLASS[booking.status]}`}
+                          className={`badge badge-sm font-semibold ${statusMeta.badge}`}
                         >
-                          {booking.status}
+                          {statusMeta.label}
                         </span>
+                        {paymentMeta && (
+                          <span
+                            className={`badge badge-xs ${paymentMeta.badge}`}
+                          >
+                            {paymentMeta.label}
+                          </span>
+                        )}
                       </div>
 
                       <div className="flex flex-wrap items-center gap-x-5 gap-y-1 text-sm text-base-content/75">
@@ -417,15 +458,27 @@ export function AdminDashboard() {
                             {booking.user_email}
                           </strong>
                         </span>
+                        {booking.tran_id && (
+                          <span className="font-mono text-xs text-base-content/60">
+                            Trx: {booking.tran_id}
+                          </span>
+                        )}
                       </div>
                     </div>
 
                     <div className="flex flex-wrap items-center justify-between gap-4 border-t border-base-300 pt-3 md:border-t-0 md:pt-0">
                       <div className="text-left md:text-right">
-                        <p className="text-xs text-base-content/60">Total</p>
-                        <p className="text-lg font-extrabold text-primary">
-                          ৳{booking.total_price.toLocaleString()}
+                        <p className="text-xs text-base-content/60">
+                          Total ৳{booking.total_price.toLocaleString()}
                         </p>
+                        <p className="text-base font-extrabold text-primary">
+                          Paid: ৳{paidAmount.toLocaleString()}
+                        </p>
+                        {dueAmount > 0 && booking.status === "confirmed" && (
+                          <p className="text-xs text-base-content/70">
+                            Due: ৳{dueAmount.toLocaleString()}
+                          </p>
+                        )}
                       </div>
 
                       <div className="flex items-center gap-2">
