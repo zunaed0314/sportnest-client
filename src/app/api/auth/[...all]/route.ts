@@ -1,4 +1,12 @@
-import { auth } from "@/lib/auth"; // path to your auth file
 import { toNextJsHandler } from "better-auth/next-js";
+import { getAuth } from "@/lib/auth";
 
-export const { POST, GET } = toNextJsHandler(auth);
+export async function GET(request: Request) {
+  const auth = await getAuth();
+  return toNextJsHandler(auth).GET(request);
+}
+
+export async function POST(request: Request) {
+  const auth = await getAuth();
+  return toNextJsHandler(auth).POST(request);
+}
