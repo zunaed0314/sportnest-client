@@ -1,5 +1,5 @@
 import dns from "node:dns";
-if (process.env.NODE_ENV !== "production") {
+if (process.env.NODE_ENV !== "production" && !process.env.VERCEL) {
   dns.setServers(["8.8.8.8", "1.1.1.1"]);
 }
 
@@ -18,11 +18,14 @@ const globalForMongo = globalThis as typeof globalThis & {
 };
 
 const client =
-  globalForMongo.__sportnestMongoClient ?? new MongoClient(mongoUri);
+  globalForMongo.__sportnestMongoClient ??
+  new MongoClient(mongoUri, {
+    maxPoolSize: 10,
+    serverSelectionTimeoutMS: 10000,
+    connectTimeoutMS: 10000,
+  });
 
-if (process.env.NODE_ENV !== "production") {
-  globalForMongo.__sportnestMongoClient = client;
-}
+globalForMongo.__sportnestMongoClient = client;
 
 const db = client.db("sportnest");
 
