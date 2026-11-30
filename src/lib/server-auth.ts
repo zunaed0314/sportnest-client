@@ -1,7 +1,8 @@
 import { headers } from "next/headers";
-import { auth } from "@/lib/auth";
+import { getAuth } from "@/lib/auth";
 
 export const getServerSession = async () => {
+  const auth = await getAuth();
   return auth.api.getSession({
     headers: await headers(),
   });
@@ -9,6 +10,7 @@ export const getServerSession = async () => {
 
 export const getServerBearerToken = async (): Promise<string | null> => {
   try {
+    const auth = await getAuth();
     const result = await auth.api.getToken({
       headers: await headers(),
     });
