@@ -1,3 +1,7 @@
+import dns from "node:dns";
+if (process.env.NODE_ENV !== "production" && !process.env.VERCEL) {
+  dns.setServers(["8.8.8.8", "1.1.1.1"]);
+}
 import { Suspense, type ReactNode } from "react";
 import { redirect } from "next/navigation";
 import { getServerSession } from "@/lib/server-auth";
