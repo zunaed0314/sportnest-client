@@ -1,5 +1,5 @@
-import dns from "node:dns";
-dns.setServers(["8.8.8.8", "1.1.1.1"]);
+// import dns from "node:dns";
+// dns.setServers(["8.8.8.8", "1.1.1.1"]);
 import { Suspense } from "react";
 import type { Metadata } from "next";
 import { Inter } from "next/font/google";
